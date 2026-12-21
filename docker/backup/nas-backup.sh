@@ -2,7 +2,9 @@
 # NAS backup with Restic to hpserver via SFTP.
 # Runs as root on the NAS. See docs/backup-guide.md for design.
 
-set -euo pipefail
+# -E: la trap ERR scatta anche dentro le funzioni (prima un errore in sqlite_snapshot
+# chiudeva lo script senza scrivere lo stato: fallimenti silenziosi).
+set -Eeuo pipefail
 
 # ---- config ----
 export RESTIC_REPOSITORY="sftp:nicholas@192.168.0.33:/home/nicholas/backups/nas-restic-repo"
@@ -14,23 +16,47 @@ STATE_DIR=/var/lib/nas-backup
 STATE_FILE="$STATE_DIR/state.json"
 LOG_TAG="nas-backup"
 KUMA_PUSH_URL_FILE=/etc/restic/kuma-push-url   # optional; if absent, no push
+# Copia dello stato letta da Home Assistant (packages/sentinella.yaml -> "Backup NAS esito").
+HA_STATE_COPY=/volume1/docker/homeassistant/config/sentinella/nas-backup.json
 
 # ---- helpers ----
 log() { logger -t "$LOG_TAG" -- "$*"; echo "[$(date -Iseconds)] $*"; }
 
+# write_state <exit_code> <msg>: last_ok resta quello dell'ultima esecuzione riuscita
 write_state() {
   mkdir -p "$STATE_DIR"
-  local exit_code="$1" msg="$2"
-  cat > "$STATE_FILE" <<JSON
-{"last_run":"$(date -Iseconds)","exit":$exit_code,"msg":"$msg"}
-JSON
+  local exit_code="$1" msg="$2" now last_ok=""
+  now=$(date -Iseconds)
+  [ -r "$STATE_FILE" ] && last_ok=$(jq -r '.last_ok // empty' "$STATE_FILE" 2>/dev/null || true)
+  [ "$exit_code" = 0 ] && last_ok="$now"
+  jq -n --arg run "$now" --argjson exit "$exit_code" --arg msg "$msg" --arg ok "$last_ok" \
+    '{last_run: $run, exit: $exit, msg: $msg, last_ok: (if $ok == "" then null else $ok end)}' > "$STATE_FILE.tmp"
+  chmod 644 "$STATE_FILE.tmp"
+  mv "$STATE_FILE.tmp" "$STATE_FILE"
+  if [ -d "$(dirname "$(dirname "$HA_STATE_COPY")")" ]; then
+    mkdir -p "$(dirname "$HA_STATE_COPY")"
+    cp "$STATE_FILE" "$HA_STATE_COPY" || true
+  fi
 }
+
+# fail <rc> <msg>: errori di pre-flight, con stato scritto (prima uscivano senza traccia)
+fail() { log "$2"; write_state "$1" "$2"; kuma_push down "$2"; exit "$1"; }
 
 kuma_push() {
   local status="$1" msg="$2"
   [ -r "$KUMA_PUSH_URL_FILE" ] || return 0
   local url; url=$(cat "$KUMA_PUSH_URL_FILE")
   curl -fsS --max-time 10 "${url}?status=${status}&msg=$(printf '%s' "$msg" | jq -sRr @uri)" >/dev/null || true
+}
+
+# Immagine locale con sqlite già installato: costruita una volta sola (serve internet solo lì).
+# Prima ogni notte si faceva "apk add sqlite" dentro alpine: se alle 3 rete o DNS non rispondevano,
+# il backup moriva qui (20 e 21/12, 30/11: log fermo a "vaultwarden_server-1 running, online .backup").
+SQLITE_IMAGE=local/nas-backup-sqlite:alpine3.20
+ensure_sqlite_image() {
+  docker image inspect "$SQLITE_IMAGE" >/dev/null 2>&1 && return 0
+  log "building $SQLITE_IMAGE (once)"
+  printf 'FROM alpine:3.20\nRUN apk add --no-cache sqlite\n' | docker build -q -t "$SQLITE_IMAGE" - >/dev/null
 }
 
 # sqlite_snapshot <container> <host_db_path> <staging_out_path>
@@ -47,23 +73,25 @@ sqlite_snapshot() {
   fi
 
   log "sqlite_snapshot: $container running, online .backup"
-  docker run --rm --pull=missing \
+  docker run --rm --pull=never --network none \
     -v "$dir:/work:rw" \
-    alpine:3.20 sh -c \
-    "apk add --no-cache sqlite >/dev/null && sqlite3 /work/${file} \".backup /work/${file}.snapshot\""
+    "$SQLITE_IMAGE" \
+    sqlite3 "/work/${file}" ".backup /work/${file}.snapshot"
   mv "$dir/${file}.snapshot" "$out"
 }
 
 # ---- pre-flight ----
-trap 'rc=$?; log "FAILED (rc=$rc)"; write_state "$rc" "failed"; kuma_push down "failed rc=$rc"; exit $rc' ERR
+# il messaggio dice quale comando è fallito e dove: finisce nello stato e quindi in HA
+trap 'rc=$?; trap - ERR; m="failed rc=$rc line $LINENO: ${BASH_COMMAND:0:150}"; log "$m"; write_state "$rc" "$m"; kuma_push down "$m"; exit $rc' ERR
 
-command -v restic >/dev/null || { log "restic not installed"; exit 127; }
-command -v jq >/dev/null || { log "jq not installed (needed for kuma push URL-encoding)"; exit 127; }
-[ -r "$RESTIC_PASSWORD_FILE" ] || { log "password file missing"; exit 1; }
+command -v jq >/dev/null || { log "jq not installed"; exit 127; }   # serve anche a write_state
+command -v restic >/dev/null || fail 127 "restic not installed"
+[ -r "$RESTIC_PASSWORD_FILE" ] || fail 1 "password file missing"
 
 log "start"
 
 # ---- SQLite snapshots ----
+ensure_sqlite_image
 rm -rf "$STAGING"
 mkdir -p "$STAGING"
 sqlite_snapshot vaultwarden_server-1 \

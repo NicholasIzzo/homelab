@@ -1,0 +1,286 @@
+# Package "sentinella": la casa ti avvisa sull'iPhone quando qualcosa non va.
+# Tutto locale dentro Home Assistant, niente AI. Deploy: ../deploy-dashboard.sh (poi riavvio HA).
+#
+# Controlla:
+#   - dischi del NAS (Scrutiny) e spazio sui volumi
+#   - backup: quello di HA (/config/backups) e quello Restic NAS -> hpserver (nas-backup.sh)
+#   - Pi-hole fermo o con il blocco disattivato
+#   - robot bloccato o da manutenzione
+#   - luci accese quando esci (serve la posizione dell'iPhone nell'app Companion)
+#
+# Le notifiche con pulsanti (Spegni tutte / Riattiva) sono gestite in fondo, da "sentinella_azioni".
+
+command_line:
+  - sensor:
+      # Scritto da nas-backup.sh a ogni esecuzione (copia di /var/lib/nas-backup/state.json).
+      # Stato = codice di uscita (0 = ok); attributi: last_run, last_ok, msg.
+      name: Backup NAS esito
+      unique_id: sentinella_backup_nas_esito
+      command: "cat /config/sentinella/nas-backup.json 2>/dev/null || echo '{}'"
+      value_template: "{{ value_json.exit if value_json.exit is defined else 'sconosciuto' }}"
+      json_attributes: [last_run, last_ok, msg]
+      scan_interval: 900
+
+template:
+  - binary_sensor:
+      - name: Backup NAS in ritardo
+        unique_id: sentinella_backup_nas_in_ritardo
+        device_class: problem
+        # problema se l'ultimo backup riuscito ha più di 30 ore (o non se ne sa nulla)
+        state: >-
+          {% set ok = state_attr('sensor.backup_nas_esito', 'last_ok')
+                      or (state_attr('sensor.backup_nas_esito', 'last_run')
+                          if states('sensor.backup_nas_esito') == '0' else none) %}
+          {{ ok is none or (now() - as_datetime(ok)) > timedelta(hours=30) }}
+        attributes:
+          ultimo_ok: >-
+            {{ state_attr('sensor.backup_nas_esito', 'last_ok') or (state_attr('sensor.backup_nas_esito', 'last_run')
+               if states('sensor.backup_nas_esito') == '0' else 'mai visto') }}
+          errore: "{{ state_attr('sensor.backup_nas_esito', 'msg') }}"
+
+      - name: Backup HA in ritardo
+        unique_id: sentinella_backup_ha_in_ritardo
+        device_class: problem
+        state: >-
+          {% set t = states('sensor.backup_last_successful_automatic_backup') | as_datetime %}
+          {{ t is none or (now() - t) > timedelta(hours=36) }}
+
+script:
+  sentinella_avvisa:
+    alias: Sentinella · avvisa
+    description: Notifica sull'iPhone (e in HA). Stesso 'tag' = sostituisce l'avviso precedente.
+    mode: queued
+    fields:
+      titolo: {description: Titolo}
+      messaggio: {description: Testo}
+      tag: {description: Identificativo dell'avviso}
+      urgente: {description: "true = time-sensitive (passa la modalità Full Immersion)"}
+      azioni: {description: "Pulsanti: lista di {action, title}"}
+    sequence:
+      - action: notify.mobile_app_iphone_di_niky_izzo
+        data:
+          title: "{{ titolo }}"
+          message: "{{ messaggio }}"
+          data:
+            tag: "{{ tag }}"
+            group: sentinella
+            push:
+              interruption-level: "{{ 'time-sensitive' if urgente | default(false) else 'active' }}"
+            actions: "{{ azioni | default([]) }}"
+      - action: persistent_notification.create
+        data:
+          notification_id: "sentinella_{{ tag }}"
+          title: "{{ titolo }}"
+          message: "{{ messaggio }}"
+
+automation:
+  # ── dischi ──
+  - id: sentinella_dischi_stato
+    alias: Sentinella · stato dei dischi
+    description: "Avvisa quando un disco cambia stato in Scrutiny (sdb è già guasto: avvisa se peggiora)."
+    mode: queued
+    triggers:
+      - trigger: state
+        entity_id: [sensor.disco_sda_stato, sensor.disco_sdb_stato, sensor.disco_sdc_stato]
+        not_from: [unknown, unavailable, Sconosciuto]
+        not_to: [unknown, unavailable, Sconosciuto]
+    conditions:
+      - "{{ trigger.from_state.state != trigger.to_state.state }}"
+    actions:
+      - variables:
+          disco: "{{ trigger.entity_id.split('_')[1] }}"
+          nota: >-
+            {% if disco == 'sda' %}sda è il gemello RAID di sdb (già guasto): se cede anche lui, il Volume 1 è a rischio. Non toccare nulla, controlla Scrutiny.
+            {% elif disco == 'sdb' %}sdb è il disco in RMA. Non eseguire comandi sul RAID senza controllare.
+            {% else %}sdc è il Volume 2 (nessun RAID): copia subito altrove quello che conta.{% endif %}
+      - action: script.sentinella_avvisa
+        data:
+          titolo: "{{ '✅' if trigger.to_state.state == 'OK' else '⚠️' }} Disco {{ disco }}: {{ trigger.to_state.state }}"
+          messaggio: "Prima era «{{ trigger.from_state.state }}». {{ nota if trigger.to_state.state != 'OK' else '' }}"
+          tag: "disco_{{ disco }}"
+          urgente: "{{ trigger.to_state.state != 'OK' }}"
+
+  - id: sentinella_dischi_temperatura
+    alias: Sentinella · dischi troppo caldi
+    triggers:
+      - trigger: numeric_state
+        entity_id: [sensor.disco_sda_temperatura, sensor.disco_sdb_temperatura, sensor.disco_sdc_temperatura]
+        above: 50
+        for: {minutes: 15}
+    actions:
+      - action: script.sentinella_avvisa
+        data:
+          titolo: "🌡️ {{ trigger.to_state.name }}: {{ trigger.to_state.state }} °C"
+          messaggio: Da 15 minuti sopra i 50 °C. Controlla ventole e aerazione del NAS.
+          tag: "temp_{{ trigger.entity_id }}"
+          urgente: true
+
+  - id: sentinella_volumi_pieni
+    alias: Sentinella · volumi quasi pieni
+    triggers:
+      - trigger: numeric_state
+        entity_id: sensor.nas_volume_1_uso
+        above: 85
+      - trigger: numeric_state
+        entity_id: sensor.nas_volume_2_uso
+        above: 97   # oggi è al 95%
+    actions:
+      - action: script.sentinella_avvisa
+        data:
+          titolo: "💾 {{ trigger.to_state.name }}: {{ trigger.to_state.state }}%"
+          messaggio: Il volume si sta riempiendo. Libera spazio prima che i servizi inizino a fallire.
+          tag: "spazio_{{ trigger.entity_id }}"
+
+  # ── backup ──
+  - id: sentinella_backup
+    alias: Sentinella · backup
+    description: Ogni mattina controlla che i due backup siano recenti; avvisa subito se quello di HA fallisce.
+    mode: queued
+    triggers:
+      - trigger: time
+        at: "09:00:00"
+        id: mattina
+      - trigger: state
+        entity_id: event.backup_backup_automatico
+        id: evento
+    conditions:
+      - condition: or
+        conditions:
+          - condition: and
+            conditions:
+              - condition: trigger
+                id: evento
+              - "{{ trigger.to_state.attributes.event_type == 'failed' }}"
+          - condition: and
+            conditions:
+              - condition: trigger
+                id: mattina
+              - condition: or
+                conditions:
+                  - condition: state
+                    entity_id: binary_sensor.backup_nas_in_ritardo
+                    state: "on"
+                  - condition: state
+                    entity_id: binary_sensor.backup_ha_in_ritardo
+                    state: "on"
+    actions:
+      - variables:
+          righe: >-
+            {% set r = [] %}
+            {% if trigger.id == 'evento' %}{% set r = r + ['Il backup automatico di Home Assistant è fallito.'] %}{% endif %}
+            {% if is_state('binary_sensor.backup_ha_in_ritardo', 'on') %}{% set r = r + ['Home Assistant: ultimo backup riuscito ' ~ (states('sensor.backup_last_successful_automatic_backup') | as_timestamp(0) | timestamp_custom('%d/%m %H:%M')) ~ '.'] %}{% endif %}
+            {% if is_state('binary_sensor.backup_nas_in_ritardo', 'on') %}{% set r = r + ['NAS → hpserver (Restic): ultimo riuscito ' ~ state_attr('binary_sensor.backup_nas_in_ritardo', 'ultimo_ok') ~ (('. Errore: ' ~ state_attr('binary_sensor.backup_nas_in_ritardo', 'errore')) if state_attr('binary_sensor.backup_nas_in_ritardo', 'errore') not in [none, 'ok'] else '.')] %}{% endif %}
+            {{ r | join('\n') }}
+      - action: script.sentinella_avvisa
+        data:
+          titolo: 🗄️ Backup da controllare
+          messaggio: "{{ righe }}"
+          tag: backup
+          urgente: true
+
+  # ── Pi-hole ──
+  - id: sentinella_pihole_fermo
+    alias: Sentinella · Pi-hole fermo
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.pi_hole_stato
+        to: ["off", unavailable]
+        for: {minutes: 5}
+    actions:
+      - action: script.sentinella_avvisa
+        data:
+          titolo: 🛑 Pi-hole non risponde
+          messaggio: Da 5 minuti. Se i dispositivi usano solo Pi-hole come DNS, internet in casa potrebbe non funzionare.
+          tag: pihole
+          urgente: true
+
+  - id: sentinella_pihole_blocco_spento
+    alias: Sentinella · blocco pubblicità rimasto spento
+    triggers:
+      - trigger: state
+        entity_id: switch.pi_hole
+        to: "off"
+        for: {minutes: 30}
+    actions:
+      - action: script.sentinella_avvisa
+        data:
+          titolo: 🧱 Blocco pubblicità spento da 30 minuti
+          messaggio: Pi-hole funziona ma non blocca nulla. Lo riattivo?
+          tag: pihole_blocco
+          azioni:
+            - action: SENTINELLA_PIHOLE_ON
+              title: Riattiva il blocco
+
+  # ── robot ──
+  - id: sentinella_robot
+    alias: Sentinella · robot bloccato
+    mode: queued
+    triggers:
+      - trigger: state
+        entity_id: sensor.cristofferson_error
+        not_to: [no_error, unknown, unavailable]
+        for: {minutes: 1}
+        id: errore
+      - trigger: state
+        entity_id: binary_sensor.cristofferson_maintenance
+        to: "on"
+        id: manutenzione
+    actions:
+      - action: script.sentinella_avvisa
+        data:
+          titolo: "{{ '🤖 Cristofferson è bloccato' if trigger.id == 'errore' else '🧽 Cristofferson chiede manutenzione' }}"
+          messaggio: >-
+            {{ 'Errore: ' ~ trigger.to_state.state | replace('_', ' ') if trigger.id == 'errore'
+               else "Spazzole, filtro o sensori da pulire o sostituire: guarda nell'app." }}
+          tag: "robot_{{ trigger.id }}"
+          urgente: "{{ trigger.id == 'errore' }}"
+
+  # ── luci accese uscendo ──
+  - id: sentinella_luci_uscita
+    alias: Sentinella · luci accese quando esci
+    description: Richiede la posizione dell'iPhone (app Companion → Impostazioni → Posizione).
+    triggers:
+      - trigger: state
+        entity_id: person.nicholas
+        from: home
+        to: not_home
+        for: {minutes: 10}
+    conditions:
+      - "{{ accese | count > 0 }}"
+    variables:
+      gruppi: [light.soggiorno_soggiorno, light.camera_da_letto_camera_da_letto, light.corridoio_corridoio, light.bagno_bagno, light.ingresso_ingresso]
+      accese: "{{ gruppi | select('is_state', 'on') | map('state_attr', 'friendly_name') | list }}"
+    actions:
+      - action: script.sentinella_avvisa
+        data:
+          titolo: 💡 Sei uscito con le luci accese
+          messaggio: "Accese: {{ accese | join(', ') }}. Se in casa c'è qualcun altro, ignora."
+          tag: luci_uscita
+          azioni:
+            - action: SENTINELLA_SPEGNI_LUCI
+              title: Spegni tutte
+
+  # ── pulsanti delle notifiche ──
+  - id: sentinella_azioni
+    alias: Sentinella · pulsanti delle notifiche
+    mode: queued
+    triggers:
+      - trigger: event
+        event_type: mobile_app_notification_action
+        event_data: {action: SENTINELLA_SPEGNI_LUCI}
+        id: luci
+      - trigger: event
+        event_type: mobile_app_notification_action
+        event_data: {action: SENTINELLA_PIHOLE_ON}
+        id: pihole
+    actions:
+      - choose:
+          - conditions: [{condition: trigger, id: luci}]
+            sequence:
+              - action: light.turn_off
+                target:
+                  entity_id: [light.soggiorno_soggiorno, light.camera_da_letto_camera_da_letto, light.corridoio_corridoio, light.bagno_bagno, light.ingresso_ingresso]
+          - conditions: [{condition: trigger, id: pihole}]
+            sequence:
+              - action: switch.turn_on
+                target: {entity_id: switch.pi_hole}
