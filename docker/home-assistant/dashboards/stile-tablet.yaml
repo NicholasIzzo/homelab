@@ -589,7 +589,7 @@ views:
         square: false
         cards:
           - type: picture-elements
-            image: /local/piantina.svg?v=6c8a83f5
+            image: /local/piantina.svg?v=71c8d3cb
             card_mod:
               style: |
                 ha-card { background: rgba(115,115,115,0.12); border: none; border-radius: 24px; overflow: hidden; padding: 1.5%; }
@@ -598,24 +598,24 @@ views:
               template: plan_area
               entity: light.camera_da_letto_camera_da_letto
               variables:
-                clip: "polygon(59.7% 14.2%, 59.7% 51.2%, 100.0% 51.2%, 100.0% 97.6%, 61.1% 97.6%, 61.1% 100.0%, 0.0% 100.0%, 0.0% 65.4%, 6.0% 65.4%, 6.0% 0.0%, 48.5% 0.0%, 48.5% 14.2%)"
+                clip: "polygon(100.0% 14.2%, 100.0% 100.0%, 0.0% 100.0%, 0.0% 65.4%, 11.3% 65.4%, 11.3% 0.0%, 92.1% 0.0%, 92.1% 14.2%)"
               style:
-                left: "28.73%"
+                left: "28.28%"
                 top: "2.22%"
-                width: "70.00%"
-                min-width: "70.00%"  # button-card impone max-width: fit-content (-> 0)
+                width: "36.25%"
+                min-width: "36.25%"  # button-card impone max-width: fit-content (-> 0)
                 height: "46.78%"
                 transform: none
             - type: custom:button-card
               template: plan_area
               entity: light.soggiorno_soggiorno
               variables:
-                clip: "polygon(100.0% 0.0%, 100.0% 66.5%, 90.8% 89.7%, 73.1% 89.7%, 73.1% 100.0%, 61.4% 100.0%, 61.4% 89.7%, 0.0% 89.7%, 0.0% 0.0%)"
+                clip: "polygon(100.0% 0.0%, 100.0% 100.0%, 86.7% 100.0%, 86.7% 89.7%, 0.0% 89.7%, 0.0% 0.0%)"
               style:
-                left: "19.87%"
+                left: "19.56%"
                 top: "50.78%"
-                width: "64.56%"
-                min-width: "64.56%"  # button-card impone max-width: fit-content (-> 0)
+                width: "44.97%"
+                min-width: "44.97%"  # button-card impone max-width: fit-content (-> 0)
                 height: "43.02%"
                 transform: none
             - type: custom:button-card
@@ -624,10 +624,10 @@ views:
               variables:
                 clip: "polygon(100.0% 0.0%, 100.0% 100.0%, 0.0% 100.0%, 0.0% 0.0%)"
               style:
-                left: "1.27%"
+                left: "1.25%"
                 top: "32.82%"
-                width: "26.96%"
-                min-width: "26.96%"  # button-card impone max-width: fit-content (-> 0)
+                width: "26.54%"
+                min-width: "26.54%"  # button-card impone max-width: fit-content (-> 0)
                 height: "16.19%"
                 transform: none
             - type: custom:button-card
@@ -636,22 +636,22 @@ views:
               variables:
                 clip: "polygon(100.0% 0.0%, 100.0% 67.2%, 91.0% 67.2%, 91.0% 100.0%, 0.0% 100.0%, 0.0% 0.0%)"
               style:
-                left: "4.43%"
+                left: "4.36%"
                 top: "2.22%"
-                width: "22.53%"
-                min-width: "22.53%"  # button-card impone max-width: fit-content (-> 0)
+                width: "22.18%"
+                min-width: "22.18%"  # button-card impone max-width: fit-content (-> 0)
                 height: "29.71%"
                 transform: none
             - type: custom:button-card
               template: plan_area
               entity: light.ingresso_ingresso
               variables:
-                clip: "polygon(100.0% 0.0%, 100.0% 82.1%, 83.9% 82.1%, 83.9% 100.0%, 18.9% 100.0%, 18.9% 86.8%, 0.0% 86.8%, 0.0% 0.0%)"
+                clip: "polygon(100.0% 0.0%, 100.0% 100.0%, 0.0% 100.0%, 0.0% 0.0%)"
               style:
-                left: "1.27%"
+                left: "1.25%"
                 top: "50.78%"
-                width: "18.10%"
-                min-width: "18.10%"  # button-card impone max-width: fit-content (-> 0)
+                width: "17.82%"
+                min-width: "17.82%"  # button-card impone max-width: fit-content (-> 0)
                 height: "47.01%"
                 transform: none
             - type: custom:button-card
@@ -660,7 +660,7 @@ views:
               name: Camera
               icon: mdi:bed-king
               style:
-                left: "54.43%"
+                left: "53.57%"
                 top: "38.36%"
             - type: custom:button-card
               template: plan_label
@@ -668,15 +668,15 @@ views:
               name: Soggiorno
               icon: mdi:sofa
               style:
-                left: "67.09%"
-                top: "73.84%"
+                left: "56.06%"
+                top: "78.27%"
             - type: custom:button-card
               template: plan_label
               entity: light.corridoio_corridoio
               name: Corridoio
               icon: mdi:shoe-print
               style:
-                left: "15.19%"
+                left: "14.95%"
                 top: "40.80%"
             - type: custom:button-card
               template: plan_label
@@ -684,7 +684,7 @@ views:
               name: Bagno
               icon: mdi:shower
               style:
-                left: "15.82%"
+                left: "15.57%"
                 top: "17.74%"
             - type: custom:button-card
               template: plan_label
@@ -692,7 +692,7 @@ views:
               name: Ingresso
               icon: mdi:door
               style:
-                left: "11.39%"
+                left: "11.21%"
                 top: "73.84%"
       # <<< piantina
 
