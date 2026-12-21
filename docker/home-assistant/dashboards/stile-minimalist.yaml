@@ -1,0 +1,426 @@
+# Dashboard "Stile Minimalist" — ispirata a UI-Lovelace-Minimalist (MIT, ~2.1k ★)
+# Card bianche/arrotondate (20px), icona in un riquadro colorato, titoli grandi, chip in alto,
+# card "stanza" quadrate che aprono la sotto-pagina della stanza.
+# Rispetto all'originale: i template ULM sono riscritti qui dentro (niente integrazione ULM da installare).
+#   tocco = accendi/spegni · tieni premuto = dettagli
+# Card richieste: button-card (già installata).
+
+button_card_templates:
+  # ── base: icona a sinistra, nome + etichetta a destra (ulm "card_generic") ──
+  ulm_base:
+    show_icon: true
+    show_name: true
+    show_label: true
+    show_state: false
+    hold_action:
+      action: more-info
+    variables:
+      ulm_on: "[[[ return ['on','playing','paused','cleaning','home'].includes(entity?.state); ]]]"
+      ulm_color: "var(--rgb-amber-color, 255, 193, 7)"
+    styles:
+      grid:
+        - grid-template-areas: '"i n" "i l"'
+        - grid-template-columns: min-content auto
+        - grid-template-rows: min-content min-content
+        - column-gap: 12px
+        - row-gap: 2px
+      card:
+        - border-radius: 20px
+        - padding: 12px
+        - box-shadow: var(--box-shadow, none)
+        - height: 100%
+      img_cell:
+        - border-radius: 14px
+        - width: 42px
+        - height: 42px
+        - background: >
+            [[[ return variables.ulm_on ? `rgba(${variables.ulm_color}, 0.2)` : 'rgba(var(--rgb-primary-text-color), 0.05)'; ]]]
+      icon:
+        - width: 22px
+        - color: >
+            [[[ return variables.ulm_on ? `rgba(${variables.ulm_color}, 1)` : 'rgba(var(--rgb-primary-text-color), 0.2)'; ]]]
+      name:
+        - justify-self: start
+        - align-self: end
+        - font-weight: bold
+        - font-size: 14px
+      label:
+        - justify-self: start
+        - align-self: start
+        - font-weight: bold
+        - font-size: 12px
+        - opacity: 0.4
+
+  # ── luce: icona tinta col colore reale della lampadina, etichetta = luminosità ──
+  ulm_light:
+    template: ulm_base
+    tap_action:
+      action: toggle
+      haptic: light
+    variables:
+      ulm_color: >
+        [[[ const c = entity?.attributes?.rgb_color; return c ? c.join(', ') : '255, 193, 7'; ]]]
+    label: >
+      [[[
+        if (entity?.state !== 'on') return 'Spenta';
+        return Math.max(1, Math.round((entity.attributes.brightness ?? 0) / 2.55)) + '%';
+      ]]]
+
+  # ── titolo grande con sottotitolo (ulm "card_title") ──
+  ulm_title:
+    show_icon: false
+    show_label: true
+    tap_action:
+      action: none
+    styles:
+      card:
+        - background: none
+        - box-shadow: none
+        - border: none
+        - padding: 8px 4px 0
+      grid:
+        - grid-template-areas: '"n" "l"'
+      name:
+        - justify-self: start
+        - font-weight: bold
+        - font-size: 1.5rem
+      label:
+        - justify-self: start
+        - font-weight: bold
+        - font-size: 1rem
+        - opacity: 0.4
+
+  # ── chip (pillola piccola in alto) ──
+  ulm_chip:
+    show_icon: true
+    show_name: false
+    show_label: true
+    tap_action:
+      action: more-info
+    styles:
+      grid:
+        - grid-template-areas: '"i l"'
+        - column-gap: 4px
+      card:
+        - border-radius: 18px
+        - padding: 6px 12px
+        - box-shadow: var(--box-shadow, none)
+        - height: 36px
+      icon:
+        - width: 18px
+      label:
+        - font-size: 12px
+        - font-weight: bold
+        - justify-self: start
+
+  # ── stanza quadrata: nome in alto, stato sotto, icona grande nel cerchio in basso (ulm "card_room") ──
+  ulm_room:
+    show_icon: true
+    show_label: true
+    show_name: true
+    aspect_ratio: 1/1
+    tap_action:
+      action: navigate
+    hold_action:
+      action: toggle
+      haptic: medium
+    label: >
+      [[[
+        if (entity?.state !== 'on') return 'Luci spente';
+        return 'Accese · ' + Math.max(1, Math.round((entity.attributes.brightness ?? 0) / 2.55)) + '%';
+      ]]]
+    styles:
+      grid:
+        - grid-template-areas: '"n" "l" "i"'
+        - grid-template-rows: min-content min-content 1fr
+      card:
+        - border-radius: 20px
+        - padding: 14px
+        - box-shadow: var(--box-shadow, none)
+      name:
+        - justify-self: start
+        - font-weight: bold
+        - font-size: 18px
+      label:
+        - justify-self: start
+        - font-weight: bold
+        - font-size: 13px
+        - opacity: 0.4
+      img_cell:
+        - justify-self: start
+        - align-self: end
+        - width: 58%
+        - aspect-ratio: 1/1
+        - border-radius: 50%
+        - margin: 0 0 -22% -22%
+        - background: >
+            [[[ return entity?.state === 'on' ? 'rgba(255, 193, 7, 0.2)' : 'rgba(var(--rgb-primary-text-color), 0.05)'; ]]]
+      icon:
+        - width: 50%
+        - color: >
+            [[[ return entity?.state === 'on' ? 'rgb(255, 193, 7)' : 'rgba(var(--rgb-primary-text-color), 0.2)'; ]]]
+
+  # ── scenario: cerchio con icona e nome sotto (ulm "card_scenes_welcome") ──
+  ulm_scene:
+    show_icon: true
+    show_name: true
+    tap_action:
+      action: toggle
+      haptic: success
+    styles:
+      grid:
+        - grid-template-areas: '"i" "n"'
+      card:
+        - background: none
+        - box-shadow: none
+        - border: none
+        - padding: 0
+      img_cell:
+        - width: 52px
+        - height: 52px
+        - border-radius: 50%
+        - background: >
+            [[[ return entity?.state === 'on' ? 'rgba(255, 193, 7, 0.25)' : 'var(--card-background-color)'; ]]]
+        - box-shadow: var(--box-shadow, none)
+      icon:
+        - width: 24px
+      name:
+        - font-size: 12px
+        - font-weight: bold
+        - opacity: 0.6
+        - padding-top: 4px
+
+views:
+  # ═════════════ HOME ═════════════
+  - title: Home
+    path: home
+    icon: mdi:home
+    cards:
+      - type: vertical-stack
+        cards:
+          - type: custom:button-card
+            template: ulm_title
+            triggers_update: all
+            name: >
+              [[[ const h = new Date().getHours();
+                  return (h < 6 ? 'Buonanotte' : h < 13 ? 'Buongiorno' : h < 18 ? 'Buon pomeriggio' : 'Buonasera') + ', Nicholas 👋'; ]]]
+            label: >
+              [[[ return new Date().toLocaleDateString('it-IT', {weekday: 'long', day: 'numeric', month: 'long'}); ]]]
+          - type: horizontal-stack
+            cards:
+              - type: custom:button-card
+                template: ulm_chip
+                entity: weather.forecast_casa
+                label: "[[[ return Math.round(entity?.attributes?.temperature) + '°'; ]]]"
+              - type: custom:button-card
+                template: ulm_chip
+                entity: person.nicholas
+                icon: mdi:account
+                label: "[[[ return entity?.state === 'home' ? 'Casa' : 'Fuori'; ]]]"
+              - type: custom:button-card
+                template: ulm_chip
+                entity: vacuum.cristofferson
+                icon: mdi:robot-vacuum
+                label: "[[[ return (states['sensor.cristofferson_battery_level']?.state ?? '–') + '%'; ]]]"
+          - type: horizontal-stack
+            cards:
+              - type: custom:button-card
+                template: ulm_scene
+                entity: script.jarvis_buongiorno
+                name: Giorno
+                icon: mdi:weather-sunny
+              - type: custom:button-card
+                template: ulm_scene
+                entity: script.jarvis_esco
+                name: Esco
+                icon: mdi:door-open
+                confirmation:
+                  text: Avvio lo scenario "Esco"?
+              - type: custom:button-card
+                template: ulm_scene
+                entity: script.jarvis_serata_film
+                name: Film
+                icon: mdi:movie-open
+              - type: custom:button-card
+                template: ulm_scene
+                entity: script.jarvis_buonanotte
+                name: Notte
+                icon: mdi:weather-night
+
+      - type: vertical-stack
+        cards:
+          - type: custom:button-card
+            template: ulm_title
+            name: Stanze
+            label: Tocca per aprire · tieni premuto per accendere/spegnere
+          - type: grid
+            columns: 2
+            square: false
+            cards:
+              - type: custom:button-card
+                template: ulm_room
+                entity: light.soggiorno_soggiorno
+                name: Soggiorno
+                icon: mdi:sofa
+                tap_action: {action: navigate, navigation_path: /dashboard-minimalist/soggiorno}
+              - type: custom:button-card
+                template: ulm_room
+                entity: light.camera_da_letto_camera_da_letto
+                name: Camera
+                icon: mdi:bed-king
+                tap_action: {action: navigate, navigation_path: /dashboard-minimalist/camera}
+              - type: custom:button-card
+                template: ulm_room
+                entity: light.bagno_bagno
+                name: Bagno
+                icon: mdi:shower
+                tap_action: {action: navigate, navigation_path: /dashboard-minimalist/bagno}
+              - type: custom:button-card
+                template: ulm_room
+                entity: light.ingresso_ingresso
+                name: Ingresso
+                icon: mdi:door
+                tap_action: {action: navigate, navigation_path: /dashboard-minimalist/ingresso}
+              - type: custom:button-card
+                template: ulm_room
+                entity: light.corridoio_corridoio
+                name: Corridoio
+                icon: mdi:shoe-print
+                tap_action: {action: navigate, navigation_path: /dashboard-minimalist/corridoio}
+
+      - type: vertical-stack
+        cards:
+          - type: custom:button-card
+            template: ulm_title
+            name: Dispositivi
+            label: TV e pulizie
+          - type: custom:button-card
+            template: ulm_base
+            entity: media_player.lg_webos_tv_oled55a26la_2
+            name: TV Soggiorno
+            icon: mdi:television
+            tap_action: {action: toggle}
+            variables: {ulm_color: "33, 150, 243"}
+            label: >
+              [[[ if (entity?.state === 'off') return 'Spenta';
+                  return entity?.attributes?.media_title || entity?.attributes?.source || 'Accesa'; ]]]
+          - type: custom:button-card
+            template: ulm_base
+            entity: vacuum.cristofferson
+            name: Cristofferson
+            icon: mdi:robot-vacuum
+            tap_action: {action: more-info}
+            variables: {ulm_color: "76, 175, 80"}
+            label: >
+              [[[ return `${states['sensor.cristofferson_status']?.state} · ${states['sensor.cristofferson_battery_level']?.state}%`; ]]]
+          - type: custom:button-card
+            template: ulm_base
+            entity: todo.lista_della_spesa
+            name: Lista della spesa
+            icon: mdi:cart-outline
+            tap_action: {action: more-info}
+            variables: {ulm_color: "156, 39, 176"}
+            label: >
+              [[[ const n = Number(entity?.state) || 0; return n === 0 ? 'Niente da comprare' : `${n} da comprare`; ]]]
+
+  # ═════════════ STANZE (sotto-pagine) ═════════════
+  - title: Soggiorno
+    path: soggiorno
+    subview: true
+    back_path: /dashboard-minimalist/home
+    cards:
+      - type: custom:button-card
+        template: ulm_title
+        name: Soggiorno
+        label: Lampadario
+      - type: grid
+        columns: 2
+        square: false
+        cards:
+          - {type: custom:button-card, template: ulm_light, entity: light.soggiorno_soggiorno, name: Tutto, icon: mdi:ceiling-light-multiple}
+          - {type: custom:button-card, template: ulm_light, entity: light.soggiorno_luce_lampadario_1, name: Lampadario 1, icon: mdi:lightbulb}
+          - {type: custom:button-card, template: ulm_light, entity: light.soggiorno_luce_lampadario_2, name: Lampadario 2, icon: mdi:lightbulb}
+          - {type: custom:button-card, template: ulm_light, entity: light.soggiorno_luce_lampadario_3, name: Lampadario 3, icon: mdi:lightbulb}
+          - {type: custom:button-card, template: ulm_light, entity: light.soggiorno_luce_lampadario_4, name: Lampadario 4, icon: mdi:lightbulb}
+          - {type: custom:button-card, template: ulm_light, entity: light.soggiorno_luce_lampadario_5, name: Lampadario 5, icon: mdi:lightbulb}
+          - {type: custom:button-card, template: ulm_light, entity: light.soggiorno_luce_lampadario_6, name: Lampadario 6, icon: mdi:lightbulb}
+      - type: entities
+        entities:
+          - entity: select.soggiorno_soggiorno_scena
+            name: Scena Hue
+
+  - title: Camera
+    path: camera
+    subview: true
+    back_path: /dashboard-minimalist/home
+    cards:
+      - {type: custom:button-card, template: ulm_title, name: Camera da letto, label: Luci del letto}
+      - type: grid
+        columns: 2
+        square: false
+        cards:
+          - {type: custom:button-card, template: ulm_light, entity: light.camera_da_letto_camera_da_letto, name: Tutto, icon: mdi:bed-king}
+          - {type: custom:button-card, template: ulm_light, entity: light.camera_da_letto_luce_letto_1, name: Letto 1, icon: mdi:lightbulb}
+          - {type: custom:button-card, template: ulm_light, entity: light.camera_da_letto_luce_letto_2, name: Letto 2, icon: mdi:lightbulb}
+          - {type: custom:button-card, template: ulm_light, entity: light.camera_da_letto_luce_letto_3, name: Letto 3, icon: mdi:lightbulb}
+      - type: entities
+        entities:
+          - entity: select.camera_da_letto_camera_da_letto_scena
+            name: Scena Hue
+
+  - title: Bagno
+    path: bagno
+    subview: true
+    back_path: /dashboard-minimalist/home
+    cards:
+      - {type: custom:button-card, template: ulm_title, name: Bagno, label: Luci}
+      - type: grid
+        columns: 2
+        square: false
+        cards:
+          - {type: custom:button-card, template: ulm_light, entity: light.bagno_bagno, name: Tutto, icon: mdi:shower}
+          - {type: custom:button-card, template: ulm_light, entity: light.bagno_luce_bagno_1, name: Bagno 1, icon: mdi:lightbulb}
+          - {type: custom:button-card, template: ulm_light, entity: light.bagno_luce_bagno_2, name: Bagno 2, icon: mdi:lightbulb}
+          - {type: custom:button-card, template: ulm_light, entity: light.bagno_luce_bagno_3, name: Bagno 3, icon: mdi:lightbulb}
+      - type: entities
+        entities:
+          - entity: select.bagno_bagno_scena
+            name: Scena Hue
+
+  - title: Ingresso
+    path: ingresso
+    subview: true
+    back_path: /dashboard-minimalist/home
+    cards:
+      - {type: custom:button-card, template: ulm_title, name: Ingresso, label: Luci}
+      - type: grid
+        columns: 2
+        square: false
+        cards:
+          - {type: custom:button-card, template: ulm_light, entity: light.ingresso_ingresso, name: Tutto, icon: mdi:door}
+          - {type: custom:button-card, template: ulm_light, entity: light.ingresso_luce_ingresso_1, name: Ingresso 1, icon: mdi:lightbulb}
+          - {type: custom:button-card, template: ulm_light, entity: light.ingresso_luce_ingresso_2, name: Ingresso 2, icon: mdi:lightbulb}
+          - {type: custom:button-card, template: ulm_light, entity: light.ingresso_luce_ingresso_3, name: Ingresso 3, icon: mdi:lightbulb}
+      - type: entities
+        entities:
+          - entity: select.ingresso_ingresso_scena
+            name: Scena Hue
+
+  - title: Corridoio
+    path: corridoio
+    subview: true
+    back_path: /dashboard-minimalist/home
+    cards:
+      - {type: custom:button-card, template: ulm_title, name: Corridoio, label: Luci}
+      - type: grid
+        columns: 2
+        square: false
+        cards:
+          - {type: custom:button-card, template: ulm_light, entity: light.corridoio_corridoio, name: Tutto, icon: mdi:shoe-print}
+          - {type: custom:button-card, template: ulm_light, entity: light.corridoio_luce_corridoio_1, name: Corridoio 1, icon: mdi:lightbulb}
+          - {type: custom:button-card, template: ulm_light, entity: light.corridoio_luce_corridoio_2, name: Corridoio 2, icon: mdi:lightbulb}
+          - {type: custom:button-card, template: ulm_light, entity: light.corridoio_luce_corridoio_3, name: Corridoio 3, icon: mdi:lightbulb}
+      - type: entities
+        entities:
+          - entity: select.corridoio_corridoio_scena
+            name: Scena Hue

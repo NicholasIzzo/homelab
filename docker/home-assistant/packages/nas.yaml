@@ -1,0 +1,101 @@
+# Package "nas": stato del NAS e dei dischi per la dashboard Stile Tablet.
+# Deploy: ../deploy-dashboard.sh (copia in /config/packages/nas.yaml).
+# Fonti (HA è in network_mode: host, quindi 127.0.0.1 = il NAS):
+#   - node-exporter :9100  -> temperatura CPU, RAM, carico   (container già esistente)
+#   - df dentro HA          -> spazio Volume 1 (/config) e Volume 2 (/mnt/volume2, mount ro)
+#   - Scrutiny :8087 API    -> stato SMART e temperatura di sda/sdb/sdc
+# Nessuna password, nessun servizio esterno.
+
+command_line:
+  - sensor:
+      name: NAS CPU temperatura
+      unique_id: nas_cpu_temperatura
+      command: >-
+        curl -s -m 5 http://127.0.0.1:9100/metrics
+        | awk '/^node_thermal_zone_temp[{]/ { if ($2 > m) m = $2 } END { if (m) printf "%.1f", m }'
+      unit_of_measurement: "°C"
+      device_class: temperature
+      state_class: measurement
+      scan_interval: 60
+
+  - sensor:
+      name: NAS RAM uso
+      unique_id: nas_ram_uso
+      command: >-
+        curl -s -m 5 http://127.0.0.1:9100/metrics
+        | awk '/^node_memory_MemTotal_bytes /{t=$2} /^node_memory_MemAvailable_bytes /{a=$2}
+               END { if (t) printf "%.0f", (t - a) / t * 100 }'
+      unit_of_measurement: "%"
+      state_class: measurement
+      scan_interval: 60
+
+  - sensor:
+      name: NAS carico
+      unique_id: nas_carico
+      command: >-
+        curl -s -m 5 http://127.0.0.1:9100/metrics | awk '/^node_load5 /{ printf "%.2f", $2 }'
+      state_class: measurement
+      scan_interval: 60
+
+  - sensor:
+      name: NAS Volume 1 uso
+      unique_id: nas_volume_1_uso
+      command: "df -P /config | awk 'NR==2 { print int($5) }'"
+      unit_of_measurement: "%"
+      state_class: measurement
+      scan_interval: 600
+
+  - sensor:
+      name: NAS Volume 2 uso
+      unique_id: nas_volume_2_uso
+      # vuoto (-> unknown) se /mnt/volume2 non è montato, invece di leggere il disco sbagliato
+      command: "df -P /mnt/volume2 2>/dev/null | awk 'NR==2 && $6 == \"/mnt/volume2\" { print int($5) }'"
+      unit_of_measurement: "%"
+      state_class: measurement
+      scan_interval: 600
+
+rest:
+  - resource: http://127.0.0.1:8087/api/summary
+    scan_interval: 900
+    timeout: 15
+    sensor:
+      # stato: OK / Guasto SMART / Guasto (soglie Scrutiny) / Guasto (entrambi)
+      - name: Disco sda stato
+        unique_id: scrutiny_sda_stato
+        value_template: >-
+          {% set d = value_json.data.summary.values() | selectattr('device.device_name', 'search', 'sda$') | list %}
+          {% if d %}{{ ['OK', 'Guasto SMART', 'Guasto (Scrutiny)', 'Guasto'][d[0].device.device_status | int(0)] }}{% else %}Sconosciuto{% endif %}
+      - name: Disco sdb stato
+        unique_id: scrutiny_sdb_stato
+        value_template: >-
+          {% set d = value_json.data.summary.values() | selectattr('device.device_name', 'search', 'sdb$') | list %}
+          {% if d %}{{ ['OK', 'Guasto SMART', 'Guasto (Scrutiny)', 'Guasto'][d[0].device.device_status | int(0)] }}{% else %}Sconosciuto{% endif %}
+      - name: Disco sdc stato
+        unique_id: scrutiny_sdc_stato
+        value_template: >-
+          {% set d = value_json.data.summary.values() | selectattr('device.device_name', 'search', 'sdc$') | list %}
+          {% if d %}{{ ['OK', 'Guasto SMART', 'Guasto (Scrutiny)', 'Guasto'][d[0].device.device_status | int(0)] }}{% else %}Sconosciuto{% endif %}
+      - name: Disco sda temperatura
+        unique_id: scrutiny_sda_temperatura
+        unit_of_measurement: "°C"
+        device_class: temperature
+        state_class: measurement
+        value_template: >-
+          {% set d = value_json.data.summary.values() | selectattr('device.device_name', 'search', 'sda$') | list %}
+          {{ d[0].smart.temp if d and d[0].smart else none }}
+      - name: Disco sdb temperatura
+        unique_id: scrutiny_sdb_temperatura
+        unit_of_measurement: "°C"
+        device_class: temperature
+        state_class: measurement
+        value_template: >-
+          {% set d = value_json.data.summary.values() | selectattr('device.device_name', 'search', 'sdb$') | list %}
+          {{ d[0].smart.temp if d and d[0].smart else none }}
+      - name: Disco sdc temperatura
+        unique_id: scrutiny_sdc_temperatura
+        unit_of_measurement: "°C"
+        device_class: temperature
+        state_class: measurement
+        value_template: >-
+          {% set d = value_json.data.summary.values() | selectattr('device.device_name', 'search', 'sdc$') | list %}
+          {{ d[0].smart.temp if d and d[0].smart else none }}

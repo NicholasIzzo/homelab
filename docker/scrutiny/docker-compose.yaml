@@ -5,6 +5,11 @@ services:
     #   docker image inspect --format '{{index .RepoDigests 0}}' scrutiny
     image: ghcr.io/analogj/scrutiny:master-omnibus@sha256:18689773150d6b8b53c94a435f40f7b6e946fd4a6d40b44c64fa2154a5b38941
     container_name: scrutiny
+    environment:
+      # s6-overlay: al boot del NAS (tanti container insieme) i servizi interni superavano il
+      # timeout di avvio di default -> "s6-rc: fatal: timed out", web+collector mai partiti
+      # (successo dal boot del 2026-12-09 al 2026-12-16). 0 = nessun timeout.
+      - S6_CMD_WAIT_FOR_SERVICES_MAXTIME=0
     cap_add:
       - SYS_RAWIO
       - SYS_ADMIN

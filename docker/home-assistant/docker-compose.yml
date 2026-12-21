@@ -1,13 +1,14 @@
-version: '3.8'
-
 services:
   homeassistant:
-    image: ghcr.io/home-assistant/home-assistant:latest
+    image: ghcr.io/home-assistant/home-assistant:2026.12.2
     container_name: homeassistant
     restart: unless-stopped
-    privileged: true
     network_mode: host
     environment:
       - TZ=Europe/Rome
     volumes:
-      - /volume1/docker/homeassistant:/config
+      - /volume1/docker/homeassistant/config:/config
+      - /etc/localtime:/etc/localtime:ro
+      # Solo per leggere lo spazio libero di Volume 2 (sensore "NAS Volume 2 uso", packages/nas.yaml).
+      # Read-only: HA non può scriverci.
+      - /volume2:/mnt/volume2:ro

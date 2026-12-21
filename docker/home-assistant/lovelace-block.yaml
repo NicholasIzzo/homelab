@@ -1,0 +1,31 @@
+
+lovelace:
+  dashboards:
+    dashboard-casa:
+      mode: yaml
+      title: Casa
+      icon: mdi:home-variant
+      show_in_sidebar: true
+      require_admin: false
+      filename: dashboards/casa.yaml
+    dashboard-tablet:
+      mode: yaml
+      title: Stile Tablet
+      icon: mdi:tablet
+      show_in_sidebar: true
+      require_admin: false
+      filename: dashboards/stile-tablet.yaml
+    dashboard-minimalist:
+      mode: yaml
+      title: Stile Minimalist
+      icon: mdi:card-outline
+      show_in_sidebar: true
+      require_admin: false
+      filename: dashboards/stile-minimalist.yaml
+    dashboard-mobile:
+      mode: yaml
+      title: Stile Mobile
+      icon: mdi:cellphone
+      show_in_sidebar: true
+      require_admin: false
+      filename: dashboards/stile-mobile.yaml

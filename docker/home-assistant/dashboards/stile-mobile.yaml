@@ -1,0 +1,345 @@
+# Dashboard "Stile Mobile-First" — ispirata a Clooos/Home-Assistant-Mobile-First (MIT, ~1.4k ★)
+# (dello stesso autore di Bubble Card). Palette blu notte "Noctis", header con ora/data/meteo,
+# una scheda (tab con icona) per zona, righe con slider grandi da usare col pollice.
+# Rispetto all'originale: usava ~10 card extra (decluttering, paper-buttons-row, slider-button-card,
+# vertical-stack-in-card...) che non hai; qui lo stesso stile è rifatto con Mushroom + card-mod.
+# Card richieste: Mushroom, card-mod (già installate).
+
+title: Mobile
+views:
+  # ═════════════ CASA ═════════════
+  - title: Casa
+    path: casa
+    icon: mdi:home-variant
+    background: "#1a2232"
+    cards:
+      # ── Header: ora grande, data, meteo (sfumatura blu come nell'originale) ──
+      - type: vertical-stack
+        cards:
+          - type: custom:mushroom-template-card
+            primary: "{{ now().strftime('%H:%M') }}"
+            secondary: >-
+              {% set g = ['Lunedì','Martedì','Mercoledì','Giovedì','Venerdì','Sabato','Domenica'] %}
+              {% set m = ['gennaio','febbraio','marzo','aprile','maggio','giugno','luglio','agosto','settembre','ottobre','novembre','dicembre'] %}
+              {{ g[now().weekday()] }} {{ now().day }} {{ m[now().month - 1] }}
+            icon: >-
+              {% set c = states('weather.forecast_casa') %}
+              {{ {'sunny':'mdi:weather-sunny','clear-night':'mdi:weather-night','partlycloudy':'mdi:weather-partly-cloudy',
+                  'cloudy':'mdi:weather-cloudy','rainy':'mdi:weather-rainy','pouring':'mdi:weather-pouring',
+                  'snowy':'mdi:weather-snowy','fog':'mdi:weather-fog','windy':'mdi:weather-windy',
+                  'lightning':'mdi:weather-lightning','lightning-rainy':'mdi:weather-lightning-rainy'}.get(c, 'mdi:weather-cloudy') }}
+            icon_color: amber
+            badge_icon: mdi:thermometer
+            badge_color: blue
+            tap_action:
+              action: more-info
+              entity: weather.forecast_casa
+            card_mod:
+              style: |
+                ha-card {
+                  background: radial-gradient(ellipse at 50% -60%, rgba(70, 92, 130, 0.9) 0%, rgba(35, 46, 66, 1) 70%);
+                  border: none; border-radius: 20px; padding: 18px 16px !important;
+                  --card-primary-font-size: 40px; --card-primary-font-weight: 700;
+                  --card-secondary-font-size: 16px; --card-primary-letter-spacing: -1px;
+                  --icon-size: 56px;
+                }
+          - type: custom:mushroom-chips-card
+            alignment: center
+            chips:
+              - type: weather
+                entity: weather.forecast_casa
+                show_conditions: false
+                show_temperature: true
+              - type: entity
+                entity: person.nicholas
+                use_entity_picture: true
+              - type: template
+                icon: mdi:lightbulb-group
+                icon_color: amber
+                content: >-
+                  {% set r = ['light.soggiorno_soggiorno','light.camera_da_letto_camera_da_letto','light.bagno_bagno','light.ingresso_ingresso','light.corridoio_corridoio'] %}
+                  {{ r | select('is_state','on') | list | count }} accese
+              - type: template
+                icon: mdi:robot-vacuum
+                icon_color: green
+                content: "{{ states('sensor.cristofferson_battery_level') }}%"
+                tap_action:
+                  action: navigate
+                  navigation_path: /dashboard-mobile/robot
+            card_mod:
+              style: |
+                ha-card { --chip-background: rgba(35,46,66,1); --chip-border-width: 0; --chip-height: 38px; --chip-border-radius: 19px; }
+
+      # ── Scenari ──
+      - type: custom:mushroom-chips-card
+        alignment: justify
+        chips:
+          - type: template
+            icon: mdi:weather-sunny
+            icon_color: amber
+            content: Giorno
+            tap_action: {action: toggle, entity: script.jarvis_buongiorno}
+            entity: script.jarvis_buongiorno
+          - type: template
+            icon: mdi:door-open
+            icon_color: blue
+            content: Esco
+            entity: script.jarvis_esco
+            tap_action:
+              action: toggle
+              confirmation:
+                text: Avvio lo scenario "Esco"?
+          - type: template
+            icon: mdi:movie-open
+            icon_color: purple
+            content: Film
+            entity: script.jarvis_serata_film
+            tap_action: {action: toggle}
+          - type: template
+            icon: mdi:weather-night
+            icon_color: indigo
+            content: Notte
+            entity: script.jarvis_buonanotte
+            tap_action: {action: toggle}
+        card_mod:
+          style: |
+            ha-card { --chip-background: rgba(35,46,66,1); --chip-border-width: 0; --chip-height: 44px; --chip-border-radius: 22px; --chip-font-size: 14px; }
+
+      # ── Luci: una riga per stanza con slider grande ──
+      - type: vertical-stack
+        cards:
+          - type: custom:mushroom-title-card
+            title: Luci
+            subtitle: Trascina per regolare · tocca l'icona per accendere/spegnere
+          - type: custom:mushroom-light-card
+            entity: light.soggiorno_soggiorno
+            name: Soggiorno
+            icon: mdi:sofa
+            use_light_color: true
+            show_brightness_control: true
+            card_mod: &navy
+              style: |
+                ha-card { background: rgba(35,46,66,1); border: none; border-radius: 18px; box-shadow: 0 2px 8px rgba(0,0,0,0.25); }
+          - type: custom:mushroom-light-card
+            entity: light.camera_da_letto_camera_da_letto
+            name: Camera da letto
+            icon: mdi:bed-king
+            use_light_color: true
+            show_brightness_control: true
+            card_mod: *navy
+          - type: custom:mushroom-light-card
+            entity: light.bagno_bagno
+            name: Bagno
+            icon: mdi:shower
+            use_light_color: true
+            show_brightness_control: true
+            card_mod: *navy
+          - type: custom:mushroom-light-card
+            entity: light.ingresso_ingresso
+            name: Ingresso
+            icon: mdi:door
+            use_light_color: true
+            show_brightness_control: true
+            card_mod: *navy
+          - type: custom:mushroom-light-card
+            entity: light.corridoio_corridoio
+            name: Corridoio
+            icon: mdi:shoe-print
+            use_light_color: true
+            show_brightness_control: true
+            card_mod: *navy
+
+      # ── TV e robot ──
+      - type: vertical-stack
+        cards:
+          - type: custom:mushroom-title-card
+            title: Dispositivi
+          - type: custom:mushroom-media-player-card
+            entity: media_player.lg_webos_tv_oled55a26la_2
+            name: TV Soggiorno
+            icon: mdi:television
+            use_media_info: true
+            show_volume_level: true
+            media_controls: [on_off, play_pause_stop, previous, next]
+            volume_controls: [volume_mute, volume_set]
+            card_mod: *navy
+          - type: custom:mushroom-vacuum-card
+            entity: vacuum.cristofferson
+            name: Cristofferson
+            icon_animation: true
+            commands: [start_pause, stop, return_home]
+            tap_action:
+              action: navigate
+              navigation_path: /dashboard-mobile/robot
+            card_mod: *navy
+          - type: todo-list
+            entity: todo.lista_della_spesa
+            title: Spesa
+            card_mod: *navy
+
+  # ═════════════ SOGGIORNO ═════════════
+  - title: Soggiorno
+    path: soggiorno
+    icon: mdi:sofa
+    background: "#1a2232"
+    cards:
+      - type: custom:mushroom-title-card
+        title: Soggiorno
+      - type: custom:mushroom-light-card
+        entity: light.soggiorno_soggiorno
+        name: Tutto il lampadario
+        use_light_color: true
+        show_brightness_control: true
+        show_color_temp_control: true
+        show_color_control: true
+        card_mod: *navy
+      - type: custom:mushroom-select-card
+        entity: select.soggiorno_soggiorno_scena
+        name: Scena
+        icon: mdi:palette
+        card_mod: *navy
+      - type: grid
+        columns: 2
+        square: false
+        cards:
+          - {type: custom:mushroom-light-card, entity: light.soggiorno_luce_lampadario_1, name: Lampadario 1, use_light_color: true, show_brightness_control: true, card_mod: *navy}
+          - {type: custom:mushroom-light-card, entity: light.soggiorno_luce_lampadario_2, name: Lampadario 2, use_light_color: true, show_brightness_control: true, card_mod: *navy}
+          - {type: custom:mushroom-light-card, entity: light.soggiorno_luce_lampadario_3, name: Lampadario 3, use_light_color: true, show_brightness_control: true, card_mod: *navy}
+          - {type: custom:mushroom-light-card, entity: light.soggiorno_luce_lampadario_4, name: Lampadario 4, use_light_color: true, show_brightness_control: true, card_mod: *navy}
+          - {type: custom:mushroom-light-card, entity: light.soggiorno_luce_lampadario_5, name: Lampadario 5, use_light_color: true, show_brightness_control: true, card_mod: *navy}
+          - {type: custom:mushroom-light-card, entity: light.soggiorno_luce_lampadario_6, name: Lampadario 6, use_light_color: true, show_brightness_control: true, card_mod: *navy}
+      - type: custom:mushroom-media-player-card
+        entity: media_player.lg_webos_tv_oled55a26la_2
+        name: TV
+        use_media_info: true
+        show_volume_level: true
+        media_controls: [on_off, play_pause_stop]
+        volume_controls: [volume_mute, volume_set, volume_buttons]
+        card_mod: *navy
+
+  # ═════════════ ZONA NOTTE ═════════════
+  - title: Zona notte
+    path: notte
+    icon: mdi:bed-king
+    background: "#1a2232"
+    cards:
+      - type: custom:mushroom-title-card
+        title: Camera da letto
+      - type: custom:mushroom-light-card
+        entity: light.camera_da_letto_camera_da_letto
+        name: Tutta la camera
+        use_light_color: true
+        show_brightness_control: true
+        show_color_temp_control: true
+        show_color_control: true
+        card_mod: *navy
+      - {type: custom:mushroom-select-card, entity: select.camera_da_letto_camera_da_letto_scena, name: Scena, icon: mdi:palette, card_mod: *navy}
+      - type: grid
+        columns: 3
+        square: false
+        cards:
+          - {type: custom:mushroom-light-card, entity: light.camera_da_letto_luce_letto_1, name: Letto 1, layout: vertical, use_light_color: true, card_mod: *navy}
+          - {type: custom:mushroom-light-card, entity: light.camera_da_letto_luce_letto_2, name: Letto 2, layout: vertical, use_light_color: true, card_mod: *navy}
+          - {type: custom:mushroom-light-card, entity: light.camera_da_letto_luce_letto_3, name: Letto 3, layout: vertical, use_light_color: true, card_mod: *navy}
+      - type: custom:mushroom-title-card
+        title: Bagno
+      - type: custom:mushroom-light-card
+        entity: light.bagno_bagno
+        name: Tutto il bagno
+        use_light_color: true
+        show_brightness_control: true
+        show_color_temp_control: true
+        show_color_control: true
+        card_mod: *navy
+      - {type: custom:mushroom-select-card, entity: select.bagno_bagno_scena, name: Scena, icon: mdi:palette, card_mod: *navy}
+      - type: grid
+        columns: 3
+        square: false
+        cards:
+          - {type: custom:mushroom-light-card, entity: light.bagno_luce_bagno_1, name: Bagno 1, layout: vertical, use_light_color: true, card_mod: *navy}
+          - {type: custom:mushroom-light-card, entity: light.bagno_luce_bagno_2, name: Bagno 2, layout: vertical, use_light_color: true, card_mod: *navy}
+          - {type: custom:mushroom-light-card, entity: light.bagno_luce_bagno_3, name: Bagno 3, layout: vertical, use_light_color: true, card_mod: *navy}
+
+  # ═════════════ INGRESSO / CORRIDOIO ═════════════
+  - title: Ingresso
+    path: ingresso
+    icon: mdi:door
+    background: "#1a2232"
+    cards:
+      - type: custom:mushroom-title-card
+        title: Ingresso
+      - type: custom:mushroom-light-card
+        entity: light.ingresso_ingresso
+        name: Tutto l'ingresso
+        use_light_color: true
+        show_brightness_control: true
+        show_color_temp_control: true
+        show_color_control: true
+        card_mod: *navy
+      - {type: custom:mushroom-select-card, entity: select.ingresso_ingresso_scena, name: Scena, icon: mdi:palette, card_mod: *navy}
+      - type: grid
+        columns: 3
+        square: false
+        cards:
+          - {type: custom:mushroom-light-card, entity: light.ingresso_luce_ingresso_1, name: Ingresso 1, layout: vertical, use_light_color: true, card_mod: *navy}
+          - {type: custom:mushroom-light-card, entity: light.ingresso_luce_ingresso_2, name: Ingresso 2, layout: vertical, use_light_color: true, card_mod: *navy}
+          - {type: custom:mushroom-light-card, entity: light.ingresso_luce_ingresso_3, name: Ingresso 3, layout: vertical, use_light_color: true, card_mod: *navy}
+      - type: custom:mushroom-title-card
+        title: Corridoio
+      - type: custom:mushroom-light-card
+        entity: light.corridoio_corridoio
+        name: Tutto il corridoio
+        use_light_color: true
+        show_brightness_control: true
+        show_color_temp_control: true
+        show_color_control: true
+        card_mod: *navy
+      - {type: custom:mushroom-select-card, entity: select.corridoio_corridoio_scena, name: Scena, icon: mdi:palette, card_mod: *navy}
+      - type: grid
+        columns: 3
+        square: false
+        cards:
+          - {type: custom:mushroom-light-card, entity: light.corridoio_luce_corridoio_1, name: Corridoio 1, layout: vertical, use_light_color: true, card_mod: *navy}
+          - {type: custom:mushroom-light-card, entity: light.corridoio_luce_corridoio_2, name: Corridoio 2, layout: vertical, use_light_color: true, card_mod: *navy}
+          - {type: custom:mushroom-light-card, entity: light.corridoio_luce_corridoio_3, name: Corridoio 3, layout: vertical, use_light_color: true, card_mod: *navy}
+
+  # ═════════════ ROBOT ═════════════
+  - title: Robot
+    path: robot
+    icon: mdi:robot-vacuum
+    background: "#1a2232"
+    cards:
+      - type: custom:mushroom-title-card
+        title: Cristofferson
+        subtitle: >-
+          {{ states('sensor.cristofferson_status') }} · {{ states('sensor.cristofferson_battery_level') }}%
+      - type: custom:mushroom-vacuum-card
+        entity: vacuum.cristofferson
+        name: Cristofferson
+        icon_animation: true
+        commands: [start_pause, stop, return_home, locate]
+        card_mod: *navy
+      - type: picture-entity
+        entity: camera.cristofferson_map
+        show_name: false
+        show_state: false
+        camera_view: auto
+        card_mod: *navy
+      - type: grid
+        columns: 2
+        square: false
+        cards:
+          - {type: custom:mushroom-select-card, entity: select.cristofferson_cleaning_mode, name: Modalità, icon: mdi:broom, card_mod: *navy}
+          - {type: custom:mushroom-select-card, entity: select.cristofferson_suction_level, name: Aspirazione, icon: mdi:fan, card_mod: *navy}
+      - type: entities
+        title: Manutenzione
+        state_color: true
+        card_mod: *navy
+        entities:
+          - {entity: sensor.cristofferson_main_brush_time_left, name: Spazzola principale}
+          - {entity: sensor.cristofferson_side_brush_time_left, name: Spazzola laterale}
+          - {entity: sensor.cristofferson_filter_time_left, name: Filtro}
+          - {entity: sensor.cristofferson_dust_bag_status, name: Sacchetto polvere}
+          - {entity: sensor.cristofferson_clean_water_tank_status, name: Acqua pulita}
+          - {entity: sensor.cristofferson_dirty_water_tank_status, name: Acqua sporca}
+          - {entity: sensor.cristofferson_detergent_status, name: Detergente}
