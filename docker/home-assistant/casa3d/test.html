@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<!-- Prova locale della card senza Home Assistant: servire docker/home-assistant/ via http
+     (es. python -m http.server 8765) e aprire /casa3d/test.html. Stati finti, tocchi = toggle finto. -->
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <title>casa3d — prova</title>
+  <style>
+    body { margin: 0; padding: 24px; background: #111416; font-family: system-ui, sans-serif; color: #ccc; }
+    .bar { margin-bottom: 12px; display: flex; gap: 8px; flex-wrap: wrap; }
+    button { background: #263238; color: #fff; border: 0; padding: 6px 12px; border-radius: 8px; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <div class="bar" id="bar"></div>
+  <casa3d-card id="card"></casa3d-card>
+  <script type="module">
+    import '../www/casa3d-card.js';
+    const ents = ['light.soggiorno_soggiorno', 'light.camera_da_letto_camera_da_letto', 'light.corridoio_corridoio',
+                  'light.bagno_bagno', 'light.ingresso_ingresso'];
+    const states = {
+      'sun.sun': { state: new URLSearchParams(location.search).get('sun') || 'below_horizon', attributes: {} },
+      'weather.forecast_casa': { state: 'cloudy', attributes: { temperature: 7.5 } },
+      'media_player.tv': { state: 'on', attributes: {} },
+      'light.soggiorno_soggiorno': { state: 'on', attributes: { brightness: 200, rgb_color: [255, 170, 90] } },
+      'light.camera_da_letto_camera_da_letto': { state: 'on', attributes: { brightness: 120, rgb_color: [120, 80, 255] } },
+      'light.corridoio_corridoio': { state: 'off', attributes: {} },
+      'light.bagno_bagno': { state: 'off', attributes: {} },
+      'light.ingresso_ingresso': { state: 'on', attributes: { brightness: 255, color_temp_kelvin: 4000 } },
+    };
+    const card = document.getElementById('card');
+    const push = () => (card.hass = { states: structuredClone(states), callService: (d, s, data) => {
+      const e = states[data.entity_id];
+      e.state = e.state === 'on' ? 'off' : 'on';
+      if (e.state === 'on' && !e.attributes.brightness) e.attributes = { brightness: 230, rgb_color: [255, 200, 140] };
+      push();
+    } });
+    card.setConfig({ height: '80vh', geometry: '../www/casa3d.json', textures: '../privato/www/', weather: 'weather.forecast_casa', tv: { soggiorno: 'media_player.tv' } });
+    push();
+    card.addEventListener('hass-more-info', (e) => console.log('more-info', e.detail.entityId));
+    const bar = document.getElementById('bar');
+    for (const e of ents) {
+      const b = document.createElement('button');
+      b.textContent = e.split('.')[1].split('_')[0];
+      b.onclick = () => card.hass.callService('light', 'toggle', { entity_id: e });
+      bar.appendChild(b);
+    }
+  </script>
+</body>
+</html>

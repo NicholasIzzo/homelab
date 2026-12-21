@@ -10,17 +10,21 @@ Produce:
   - www/piantina.svg                         -> /config/www/piantina.svg  (servito come /local/piantina.svg)
   - blocco "piantina" in dashboards/stile-tablet.yaml, tra i marcatori >>> / <<<
     (una picture-elements con un'area cliccabile per stanza + etichetta)
+  - www/casa3d.json: la stessa geometria (stanze, porte, mobili) per la card 3D (casa3d/)
 
 Uso:  python tools/piantina.py      (poi ./deploy-dashboard.sh)
       python tools/piantina.py --griglia out.svg   (in più: versione con griglia da 50 cm, A1..,
                                                     per indicare dove mettere mobili/confini)
 """
 import hashlib
+import json
 import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent.parent
 SVG_OUT = HERE / "www" / "piantina.svg"
+JSON_OUT = HERE / "www" / "casa3d.json"
+REC = []  # mobili come disegnati (rettangolo finale in coordinate piantina), per la vista 3D
 DASH = HERE / "dashboards" / "stile-tablet.yaml"
 BEGIN = "      # >>> piantina (generato da tools/piantina.py: non modificare a mano)\n"
 END = "      # <<< piantina\n"
@@ -84,7 +88,15 @@ EXTRA = [
     ("mobile_tv", "soggiorno", "F10", "F11", "muro=sx", "prof=40"),
     ("armadio", "camera", "I1", "I4", "muro=sx", "prof=60"),
     ("mobile_tv", "camera", "M7", "N7", "muro=giu", "prof=40"),
-    ("libreria", "camera", "P7", "Q7", "muro=giu", "prof=35"),
+    ("libreria", "camera", "P7", "Q7", "muro=giu", "prof=24"),  # Rebecca grigio cemento, P 24 cm
+    # terrazzo (posizioni da confermare: dalle foto si vede cosa c'è, non dove di preciso)
+    ("divano_lyra", "terrazzo", "U2", "W3", "muro=su", "prof=75"),
+    ("poltrona_lyra", "terrazzo", "S4", "T5"),
+    ("poltrona_lyra", "terrazzo", "X4", "Y5"),
+    ("tavolino_lyra", "terrazzo", "U4", "W4"),
+    ("armadietto_nero", "terrazzo", "R5", "R6", "muro=sx", "prof=40"),
+    ("tavolo_terrazzo", "terrazzo", "T9", "W10"),
+    ("condizionatore", "terrazzo", "R12", "R13", "muro=sx", "prof=30"),
 ]
 
 # porte: (cella, cella, verso di apertura su|giu|sx|dx, larghezza cm[, "fine"=cerniera in basso/a destra]).
@@ -258,10 +270,26 @@ def draw(kind, x0, y0, x1, y1, lato="sx"):
                 yy = y0 + h * t
                 out.append(f'<line x1="{f(x0 + 1.5)}" y1="{f(yy)}" x2="{f(x0 + 1.5 + (w - 3) * k)}" y2="{f(yy)}" '
                            f'stroke="{FURN_LINE}" stroke-width="0.8"/>')
+    elif kind == "tavolo_terrazzo":  # tavolo allungabile + sedie a sdraio bianche sui lati lunghi
+        out.append(rect(x0, y0, x1, y1, rx=2))
+        cw = min(w / 3 - 4, 26)
+        for i in range(3):
+            cx = x0 + w * (i + 0.5) / 3
+            out.append(rect(cx - cw / 2, y0 - 16, cx + cw / 2, y0 - 3, rx=3))
+            out.append(rect(cx - cw / 2, y1 + 3, cx + cw / 2, y1 + 16, rx=3))
+    elif kind in ("divano_lyra", "poltrona_lyra"):  # telaio bianco + cuscini
+        out.append(rect(x0, y0, x1, y1, rx=3))
+        n = 2 if kind == "divano_lyra" else 1
+        for i in range(n):
+            a = x0 + 4 + i * (w - 8) / n
+            out.append(rect(a + 1, y0 + h * 0.3, a + (w - 8) / n - 1, y1 - 4, rx=3))
+    elif kind in ("tavolino_lyra", "armadietto_nero", "condizionatore"):
+        out.append(rect(x0, y0, x1, y1, rx=2))
     elif kind == "wc":
         out.append(rect(x0, y0, x1, y1, rx=4))
         out.append(f'<ellipse cx="{f((x0 + x1) / 2)}" cy="{f((y0 + y1) / 2)}" rx="{f(w * 0.3)}" '
                    f'ry="{f(h * 0.3)}" fill="none" stroke="{FURN_LINE}" stroke-width="1"/>')
+    REC.append(dict(kind=kind, rect=[round(v, 1) for v in (x0, y0, x1, y1)], lato=lato))
     return "\n    ".join(out)
 
 
@@ -294,7 +322,7 @@ def main():
     parts = [f'<polygon points="{pts}" fill="rgba(129,199,132,0.06)" stroke="rgba(255,255,255,0.35)" '
              f'stroke-width="2" stroke-dasharray="6 4" stroke-linejoin="round"/>']
     # porte: il muro viene "bucato" con una maschera, poi si disegnano anta e arco di apertura
-    doors, holes = [], []
+    doors, holes, leaves = [], [], []
     edges = [(poly[i], poly[(i + 1) % len(poly)]) for poly in allpolys for i in range(len(poly))]
     def walls_near(horizontal, lo, hi, a0, a1):
         """muri (coordinata) paralleli alla porta, nella fascia lo..hi e sovrapposti al tratto a0..a1"""
@@ -320,6 +348,7 @@ def main():
             yb = wy + sg * gap
             hx, fx = (x1, x0) if fine else (x0, x1)
             sw_ = 1 if (fx - hx) * sg > 0 else 0
+            leaves.append((hx, yb, hx, yb + sg * w))
             doors.append(f'<line x1="{f(hx)}" y1="{f(yb)}" x2="{f(hx)}" y2="{f(yb + sg * w)}" stroke="{WALL}" stroke-width="2"/>'
                          f'<path d="M{f(fx)},{f(yb)} A{f(w)},{f(w)} 0 0 {sw_} {f(hx)},{f(yb + sg * w)}" {arc}/>')
         else:  # muro verticale
@@ -333,6 +362,7 @@ def main():
             xb = wx + sg * gap
             hy, fy = (y1, y0) if fine else (y0, y1)
             sw_ = 1 if (fy - hy) * sg < 0 else 0
+            leaves.append((xb, hy, xb + sg * w, hy))
             doors.append(f'<line x1="{f(xb)}" y1="{f(hy)}" x2="{f(xb + sg * w)}" y2="{f(hy)}" stroke="{WALL}" stroke-width="2"/>'
                          f'<path d="M{f(xb)},{f(fy)} A{f(w)},{f(w)} 0 0 {sw_} {f(xb + sg * w)},{f(hy)}" {arc}/>')
     big = f'x="{f(vx - 50)}" y="{f(vy - 50)}" width="{f(vw + 100)}" height="{f(vh + 100)}"'
@@ -357,7 +387,7 @@ def main():
     for kind, *mm in FURNITURE:
         parts.append(draw(kind, *mm_rect(*mm)))
     for kind, room, c0, c1, *opt in EXTRA:
-        rp = rooms[room]["vpoly"]
+        rp = (rooms[room] if room in rooms else terrace)["vpoly"]
         rx0, ry0 = min(x for x, _ in rp) + 3, min(y for _, y in rp) + 3
         rx1, ry1 = max(x for x, _ in rp) - 3, max(y for _, y in rp) - 3
         a, b = cell(c0), cell(c1)
@@ -395,6 +425,20 @@ def main():
            + "\n  ".join(parts) + "\n</svg>\n")
     SVG_OUT.parent.mkdir(exist_ok=True)
     SVG_OUT.write_text(svg, encoding="utf-8", newline="\n")
+
+    # ── geometria per la card 3D ──
+    R = lambda pts: [[round(x, 1), round(y, 1)] for x, y in pts]
+    geo = dict(
+        mm_per_unit=MM_PER_UNIT,
+        bounds=[round(v, 1) for v in (vx, vy, vw, vh)],
+        rooms=[dict(key=k, name=r["name"], icon=r["icon"], entity=r["entity"], poly=R(r["vpoly"]),
+                    label=R([r["vlabel"]])[0]) for k, r in rooms.items()],
+        terrace=dict(name=terrace["name"], poly=R(terrace["vpoly"]), label=R([terrace["vlabel"]])[0]),
+        holes=[[round(v, 1) for v in h_] for h_ in holes],
+        leaves=[[round(v, 1) for v in l_] for l_ in leaves],
+        furniture=REC,
+    )
+    JSON_OUT.write_text(json.dumps(geo, ensure_ascii=False, separators=(",", ":")), encoding="utf-8", newline="\n")
 
     # ── versione con griglia da 50 cm (solo per indicare posizioni: --griglia <file.svg>) ──
     if "--griglia" in sys.argv:

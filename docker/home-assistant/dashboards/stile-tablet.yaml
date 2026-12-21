@@ -458,6 +458,111 @@ button_card_templates:
       p.g { font-size: 22px; color: rgba(255,255,255,0.85); }
 
 views:
+  # ───── Casa 3D: vista principale (card casa3d, sorgente in casa3d/, geometria da tools/piantina.py) ─────
+  - title: Casa
+    path: casa
+    icon: mdi:home-variant
+    type: custom:grid-layout
+    background: "radial-gradient(ellipse at top left, #2b3133 0%, #161a1c 60%, #0f1112 100%) fixed"
+    layout:
+      margin: 0
+      padding: 2vw
+      grid-gap: 2vw
+      grid-template-columns: 21% 1fr 19%
+      grid-template-areas: |
+        "sidebar  casa3d  destra"
+      mediaquery:
+        # telefono
+        "(max-width: 800px)":
+          grid-gap: 4vw
+          padding: 4vw
+          grid-template-columns: 1fr
+          grid-template-areas: |
+            "casa3d"
+            "destra"
+            "sidebar"
+        # tablet verticale
+        "(max-width: 1200px)":
+          grid-template-columns: 1fr 1fr
+          grid-template-areas: |
+            "casa3d   casa3d"
+            "sidebar  destra"
+    cards:
+      - type: vertical-stack
+        view_layout:
+          grid-area: sidebar
+        cards:
+          - type: custom:clock-weather-card
+            entity: weather.forecast_casa
+            locale: it
+            time_format: 24
+            forecast_rows: 4
+            card_mod:
+              style: |
+                ha-card { background: none; box-shadow: none; border: none; }
+          - type: custom:button-card
+            template: greeting
+
+      - type: custom:casa3d-card
+        view_layout:
+          grid-area: casa3d
+        # tutta l'altezza dello schermo (meno l'intestazione, se c'è); sul telefono al massimo 1,5x la larghezza
+        height: "min(calc(100vh - 4vw - var(--header-height, 0px)), 150vw)"
+        weather: weather.forecast_casa
+        tv:
+          soggiorno: media_player.lg_webos_tv_oled55a26la_2
+
+      - type: vertical-stack
+        view_layout:
+          grid-area: destra
+        cards:
+          - type: custom:button-card
+            template: media
+            entity: media_player.lg_webos_tv_oled55a26la_2
+            icon: mdi:television
+          - type: grid
+            columns: 2
+            square: false
+            cards:
+              - type: custom:button-card
+                template: person
+                entity: person.nicholas
+                name: Nicholas
+              - type: custom:button-card
+                template: vacuum
+                entity: vacuum.cristofferson
+                name: Robot
+                icon: mdi:robot-vacuum
+              - type: custom:button-card
+                template: scenario
+                entity: script.jarvis_buongiorno
+                name: Buongiorno
+                icon: mdi:weather-sunny
+              - type: custom:button-card
+                template: scenario
+                entity: script.jarvis_buonanotte
+                name: Notte
+                icon: mdi:weather-night
+              - type: custom:button-card
+                template: scenario
+                entity: script.jarvis_serata_film
+                name: Film
+                icon: mdi:movie-open
+              - type: custom:button-card
+                template: scenario
+                entity: script.jarvis_esco
+                name: Esco
+                icon: mdi:door-open
+                confirmation:
+                  text: Avvio lo scenario "Esco"?
+          - type: custom:button-card
+            template: footer
+            name: >
+              <ha-icon icon="mdi:view-dashboard-outline" style="width:18px;margin:-3px 6px 0 0"></ha-icon>Tutti i controlli
+            tap_action:
+              action: navigate
+              navigation_path: /dashboard-tablet/tablet
+
   - title: Tablet
     path: tablet
     icon: mdi:tablet
@@ -589,7 +694,7 @@ views:
         square: false
         cards:
           - type: picture-elements
-            image: /local/piantina.svg?v=71c8d3cb
+            image: /local/piantina.svg?v=a2bb7e7f
             card_mod:
               style: |
                 ha-card { background: rgba(115,115,115,0.12); border: none; border-radius: 24px; overflow: hidden; padding: 1.5%; }
@@ -927,6 +1032,13 @@ views:
         view_layout:
           grid-area: footer
         cards:
+          - type: custom:button-card
+            template: footer
+            name: >
+              <ha-icon icon="mdi:home-variant" style="width:18px;margin:-3px 6px 0 0"></ha-icon>Casa 3D
+            tap_action:
+              action: navigate
+              navigation_path: /dashboard-tablet/casa
           - type: custom:button-card
             template: footer
             triggers_update:

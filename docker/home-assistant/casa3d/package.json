@@ -1,0 +1,14 @@
+{
+  "name": "casa3d-card",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Card Lovelace con la casa in 3D (three.js), generata da tools/piantina.py",
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/casa3d-card.js --bundle --minify --format=esm --target=es2020 --legal-comments=eof --outfile=../www/casa3d-card.js"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.10",
+    "three": "0.187.0"
+  }
+}

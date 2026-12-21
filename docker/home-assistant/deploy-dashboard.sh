@@ -48,6 +48,19 @@ for f in "$HERE"/www/*; do
   else echo "[dry-run] $n -> /config/www/$n"; fi
 done
 
+echo "==> 1d. copio i file privati (privato/www/*, fuori da git: texture dalle foto di casa) in /config/www/casa3d/"
+if compgen -G "$HERE/privato/www/*" > /dev/null; then
+  (( APPLY )) && ex mkdir -p /config/www/casa3d
+  for f in "$HERE"/privato/www/*; do
+    [[ -f "$f" ]] || continue
+    n=$(basename "$f")
+    if (( APPLY )); then ex sh -c "'cat > /config/www/casa3d/$n'" < "$f"; echo "    $n"
+    else echo "[dry-run] $n -> /config/www/casa3d/$n"; fi
+  done
+else
+  echo "    nessuno (la card 3D usa texture generate)"
+fi
+
 echo "==> 2. registrazione dashboard in configuration.yaml"
 CUR=$(ex python3 - get < "$HERE/lovelace_block.py")
 WANT=$(sed '/^$/d' "$BLOCK_FILE")

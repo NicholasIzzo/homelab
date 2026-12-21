@@ -15,3 +15,7 @@ docker/homelab-hub/app/web/public/icons/
 node_modules/
 docker/videostore/app/web/dist/
 docker/videostore/app/server/dist/
+
+# Home Assistant: file ricavati dalle foto di casa (texture della vista 3D). Restano solo in locale
+# e sul NAS (deploy-dashboard.sh li copia in /config/www/casa3d/), mai nel repo.
+docker/home-assistant/privato/
