@@ -51,7 +51,7 @@ import { Kit } from './kit.js';
 import { furniture, furnitureMaterials } from './mobili.js';
 import { lampada, ghiaccioli } from './luci.js';
 
-const VERSION = '1.7.0';
+const VERSION = '1.8.0';
 
 // Cielo in base all'altezza vera del sole (gradi): intensità e colore del sole, cielo, riflessi.
 // Sotto -5° il sole lascia il posto alla luna; a -5° la luce diretta è spenta, così il cambio non si vede.
@@ -113,8 +113,8 @@ const CSS = `
   ha-card {
     display: block;
     position: relative; overflow: hidden; height: var(--casa3d-h, 70vh); min-height: 320px;
-    border: none; border-radius: 24px;
-    background: radial-gradient(ellipse at 50% 35%, #2a3134 0%, #171b1d 55%, #0e1011 100%);
+    border: none; border-radius: 24px; box-shadow: none;
+    background: radial-gradient(ellipse 49% 44% at 50% 52%, rgba(150,180,200,.09) 0%, rgba(150,180,200,0) 100%);
   }
   canvas { display: block; width: 100%; height: 100%; touch-action: none; outline: none; }
   .hud { position: absolute; top: 18px; left: 22px; pointer-events: none; color: #fff; }
@@ -128,13 +128,13 @@ const CSS = `
   .btns button:hover { background: rgba(40,46,50,.8); }
   .hs {
     position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 6px;
-    pointer-events: none; will-change: transform; --c: rgb(120,220,255);
+    pointer-events: none; will-change: transform; --c: rgb(255,183,77);
   }
   .hs .dot {
-    pointer-events: auto; cursor: pointer; width: 44px; height: 44px; border-radius: 50%;
-    display: grid; place-items: center; color: rgba(255,255,255,.75);
-    background: rgba(16,20,22,.72); backdrop-filter: blur(6px);
-    border: 2px solid rgba(120,220,255,.55); box-shadow: 0 0 0 6px rgba(120,220,255,.10);
+    pointer-events: auto; cursor: pointer; width: 42px; height: 42px; border-radius: 50%;
+    display: grid; place-items: center; color: rgba(255,255,255,.82);
+    background: rgba(16,20,22,.66); backdrop-filter: blur(6px);
+    border: 1.5px solid rgba(255,255,255,.26); box-shadow: 0 2px 10px rgba(0,0,0,.35);
     transition: background .3s, box-shadow .3s, border-color .3s, transform .15s;
     -webkit-tap-highlight-color: transparent; user-select: none;
   }
@@ -147,9 +147,14 @@ const CSS = `
   .hs.na .dot { opacity: .45; }
   .hs .lab {
     font-size: 12px; line-height: 1; padding: 4px 9px; border-radius: 10px; white-space: nowrap;
-    background: rgba(16,20,22,.62); color: #fff; backdrop-filter: blur(6px);
+    background: rgba(16,20,22,.86); color: #fff;
+    opacity: 0; transform: translateY(-4px); transition: opacity .2s, transform .2s;
   }
-  .hs .lab span { opacity: .65; margin-left: 4px; }
+  .hs .lab span { opacity: .7; margin-left: 5px; }
+  /* solo icone: il nome compare al tocco (o passandoci sopra col mouse) */
+  .hs.nome { z-index: 2; }
+  .hs.nome .lab, .etichette .hs .lab { opacity: 1; transform: none; }
+  @media (hover: hover) { .hs:hover { z-index: 2; } .hs:hover .lab { opacity: 1; transform: none; } }
   .scenes {
     position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 4px;
     padding: 5px; border-radius: 24px; background: rgba(18,22,24,.62); backdrop-filter: blur(10px);
@@ -165,7 +170,7 @@ const CSS = `
   .scenes button.done { background: rgba(79,195,247,.38); color: #fff; }
   .scenes ha-icon { --mdc-icon-size: 20px; }
   .hs.robot .dot { width: 36px; height: 36px; border-color: rgba(255,255,255,.4); box-shadow: none; }
-  .hs.robot.attivo .dot { border-color: var(--c); box-shadow: 0 0 16px 2px color-mix(in srgb, var(--c) 60%, transparent); }
+  .hs.robot.attivo .dot { border-color: var(--c); color: #fff; background: color-mix(in srgb, var(--c) 42%, rgba(16,20,22,.75)); box-shadow: 0 0 16px 2px color-mix(in srgb, var(--c) 60%, transparent); }
   .hs.mini .dot { width: 32px; height: 32px; border: 1.5px solid rgba(255,255,255,.32); box-shadow: none; --mdc-icon-size: 18px; }
   .hs.mini.on .dot { border-color: var(--c); box-shadow: 0 0 14px 2px color-mix(in srgb, var(--c) 60%, transparent); }
   .hs.mini.wait .dot { animation: attesa 1s ease-in-out infinite alternate; }
@@ -182,11 +187,11 @@ const CSS = `
   .lampop .riga button { flex: none; width: 38px; height: 38px; border: none; border-radius: 50%; cursor: pointer; color: #fff;
     background: rgba(255,255,255,.12); display: grid; place-items: center; --mdc-icon-size: 20px; }
   .lampop .riga.centro { justify-content: center; gap: 14px; }
-  .lampop .riga button.on { background: #6f9cf0; }
+  .lampop .riga button.on { background: #ffb74d; color: #1b1409; }
   .lampop .app { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-bottom: 10px; }
   .lampop .app button { border: none; border-radius: 12px; padding: 9px 6px; cursor: pointer; color: #fff; background: rgba(255,255,255,.1);
     font: 500 13px/1.1 inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .lampop .app button.on { background: #6f9cf0; color: #0d1420; }
+  .lampop .app button.on { background: #ffb74d; color: #1b1409; }
   .lampop select { width: 100%; padding: 9px 10px; border: none; border-radius: 12px; color: #fff; background: rgba(255,255,255,.1); font: inherit; }
   .lampop select option { color: #111; }
   .lampop.tv.spenta .riga, .lampop.tv.spenta .app, .lampop.tv.spenta select { opacity: .35; pointer-events: none; }
@@ -213,7 +218,7 @@ const CSS = `
   .lampop .bulb.na { opacity: .35; }
   .err { position: absolute; inset: 0; display: grid; place-items: center; color: #ff8a80; padding: 20px; text-align: center; }
   @media (max-width: 600px) {
-    .hs .lab { display: none; } .hs .dot { width: 38px; height: 38px; }
+    .hs .dot, .hs.robot .dot { width: 29px; height: 29px; --mdc-icon-size: 17px; } .hs.mini .dot { width: 25px; height: 25px; --mdc-icon-size: 15px; }
     .scenes button span { display: none; } .scenes button { padding: 0 12px; }
   }
 `;
@@ -263,6 +268,7 @@ class Casa3dCard extends HTMLElement {
       </ha-card>`;
     this._card = root.querySelector('ha-card');
     this._card.style.setProperty('--casa3d-h', this._config.height);
+    this._card.classList.toggle('etichette', this._config.labels === 'sempre'); // predefinito: solo icone
     this._sub = root.querySelector('.hud .s');
     root.querySelector('.reset').addEventListener('click', () => this._resetView(true));
     this._buildScenes();
@@ -752,6 +758,7 @@ class Casa3dCard extends HTMLElement {
       el.className = 'hs';
       el.innerHTML = `<div class="dot"><ha-icon icon="${r.icon}"></ha-icon></div><div class="lab">${r.name}<span></span></div>`;
       this._card.appendChild(el);
+      el.querySelector('.dot').setAttribute('aria-label', r.name);
       this._bindPress(el.querySelector('.dot'), () => this._toggle(r), () => this._moreInfo(r.entity));
       return { el, lab: el.querySelector('.lab span'), room: r, pos: new THREE.Vector3(r.label[0], cm(70), r.label[1]) };
     });
@@ -888,7 +895,7 @@ class Casa3dCard extends HTMLElement {
     } else R.group.visible = false;
     const state = vac?.state;
     const nomi = { cleaning: 'Pulisce', returning: 'Torna alla base', paused: 'In pausa', error: 'Errore', idle: 'Fermo', docked: 'In base' };
-    const colori = { cleaning: 0x29b6f6, returning: 0xffb300, error: 0xff3d00, paused: 0xffffff, idle: 0xffffff, docked: 0x66bb6a };
+    const colori = { cleaning: 0x64b5f6, returning: 0xffb300, error: 0xff3d00, paused: 0xffffff, idle: 0xffffff, docked: 0x66bb6a };
     const col = new THREE.Color(colori[state] ?? 0x888888);
     R.led.emissive.copy(col);
     R.led.emissiveIntensity = state === 'docked' ? 0.6 : 1.4;
@@ -1005,9 +1012,10 @@ class Casa3dCard extends HTMLElement {
     const add = (o) => {
       const el = document.createElement('div');
       el.className = 'hs mini';
-      el.innerHTML = '<div class="dot"><ha-icon></ha-icon></div>';
+      el.innerHTML = '<div class="dot"><ha-icon></ha-icon></div><div class="lab"></div>';
       el.querySelector('ha-icon').setAttribute('icon', o.icon);
-      el.title = o.name;
+      el.querySelector('.lab').textContent = o.name;
+      el.querySelector('.dot').setAttribute('aria-label', o.name);
       this._card.appendChild(el);
       o.el = el;
       if (o.hit) o.hit.userData.smart = o;
@@ -1016,7 +1024,7 @@ class Casa3dCard extends HTMLElement {
     };
     for (const r of this._rooms) {
       const entity = cfg.tv?.[r.key], q = entity && (rectOf('mobile_tv', r) || rectOf('cassettiera_tv', r));
-      if (q) add({ name: 'TV', tv: true, icon: 'mdi:television', entity, color: '#6f9cf0', hit: over(q, 150), pos: new THREE.Vector3((q[0] + q[2]) / 2, cm(120), (q[1] + q[3]) / 2) });
+      if (q) add({ name: 'TV', tv: true, icon: 'mdi:television', entity, color: '#ffb74d', hit: over(q, 150), pos: new THREE.Vector3((q[0] + q[2]) / 2, cm(120), (q[1] + q[3]) / 2) });
     }
     if (cfg.tree && this._tree) {
       const p = this._tree.group.getWorldPosition(new THREE.Vector3());
@@ -1030,7 +1038,7 @@ class Casa3dCard extends HTMLElement {
       const q = c.kind && rectOf(c.kind);
       if (!q && !c.pos) continue;
       const [x, z] = c.pos || [(q[0] + q[2]) / 2, (q[1] + q[3]) / 2], h = c.height ?? 100;
-      add({ name: c.name, icon: c.icon || 'mdi:power', entity: c.entity, color: '#7fd6ff', hit: q && over(q, h), pos: new THREE.Vector3(x, cm(h + 15), z) });
+      add({ name: c.name, icon: c.icon || 'mdi:power', entity: c.entity, color: '#64b5f6', hit: q && over(q, h), pos: new THREE.Vector3(x, cm(h + 15), z) });
     }
     for (const c of cfg.cameras || []) {
       // telecamera: staffa, corpo bianco e obiettivo rivolto verso il punto `to`
@@ -1040,7 +1048,7 @@ class Casa3dCard extends HTMLElement {
       k.c(0, -4, 3.5, 3.5, 5, 8, M.white); k.c(0, 0, 1.4, 1.4, 1, 6, M.white);
       k.soft(-4, -6, 4, 11, -7, 1.5, 3, M.white); k.disc(0, -2.8, 10.6, 3.1, 0.8, M.glassBlack); k.disc(0, -2.8, 11.3, 1.3, 0.4, M.chrome);
       this._scene.add(k.g);
-      add({ name: c.name || 'Telecamera', icon: 'mdi:cctv', entity: c.entity, camera: true, color: '#7fd6ff', pos: new THREE.Vector3(x, cm(y + 14), z) });
+      add({ name: c.name || 'Telecamera', icon: 'mdi:cctv', entity: c.entity, camera: true, color: '#64b5f6', pos: new THREE.Vector3(x, cm(y + 14), z) });
     }
     if (this._smart.some((o) => o.tv)) this._buildTv();
     this._toastEl = document.createElement('div');
@@ -1293,8 +1301,16 @@ class Casa3dCard extends HTMLElement {
     el.addEventListener('contextmenu', (ev) => ev.preventDefault());
   }
 
+  _flash(el) {
+    if (!el) return;
+    el.classList.add('nome');
+    clearTimeout(el._nomeT);
+    el._nomeT = setTimeout(() => el.classList.remove('nome'), 2600);
+  }
+
   _toggle(room) {
     if (!this._hass || !room.entity) return;
+    this._flash(this._hs.find((h) => h.room === room)?.el);
     this._hass.callService('light', 'toggle', { entity_id: room.entity });
   }
 
@@ -1377,7 +1393,7 @@ class Casa3dCard extends HTMLElement {
       h.el.classList.toggle('on', isOn);
       h.el.classList.toggle('na', !s || s.state === 'unavailable');
       h.el.style.setProperty('--c', c.getStyle());
-      h.lab.textContent = isOn ? `${Math.round(b * 100)}%` : s?.state === 'unavailable' ? 'n/d' : '';
+      h.lab.textContent = isOn ? `${Math.round(b * 100)}%` : s?.state === 'unavailable' ? 'n/d' : 'spenta';
     }
     this._applyRobot(st);
     this._applyLamps(st);
@@ -1403,39 +1419,59 @@ class Casa3dCard extends HTMLElement {
   }
 
   // ── camera e rendering ──
-  _fitDistance(dir) {
-    // distanza minima a cui tutti gli spigoli della casa stanno nell'inquadratura (margine 6%)
-    const [vx, vy, vw, vh] = this._geo.bounds;
-    const corners = [];
-    for (const x of [vx, vx + vw]) for (const z of [vy, vy + vh]) for (const y of [0, cm(120)]) corners.push(new THREE.Vector3(x, y, z));
-    const cam = this._camera.clone();
-    const v = new THREE.Vector3();
-    const bottom = this._config.scenes?.length ? -0.8 : -0.94; // la barra delle scene copre il fondo
-    const fits = (dist) => {
-      cam.position.copy(dir).multiplyScalar(dist).add(this._center);
-      cam.lookAt(this._center);
-      cam.updateMatrixWorld();
-      cam.updateProjectionMatrix();
-      return corners.every((c) => {
-        v.copy(c).project(cam);
-        return Math.abs(v.x) <= 0.94 && v.y <= 0.94 && v.y >= bottom && v.z < 1;
-      });
-    };
-    let lo = this._radius * 0.3;
-    let hi = this._radius * 8;
-    for (let i = 0; i < 30; i++) {
-      const mid = (lo + hi) / 2;
-      if (fits(mid)) hi = mid;
-      else lo = mid;
+  // ingombro della casa sullo schermo (coordinate -1..1) guardandola da `dir` a distanza `dist`
+  _screenBox(cam, dir, dist) {
+    cam.position.copy(dir).multiplyScalar(dist).add(this._center);
+    cam.lookAt(this._center);
+    cam.updateMatrixWorld();
+    const v = new THREE.Vector3(), b = [Infinity, Infinity, -Infinity, -Infinity];
+    const flat = new THREE.Vector3(dir.x, 0, dir.z).normalize();
+    for (const poly of [...this._geo.rooms.map((r) => r.poly), this._geo.terrace.poly]) for (const [x, z] of poly) {
+      // come lo spaccato: muri interi sul fondo, bassi davanti
+      const s = ((x - this._center.x) * flat.x + (z - this._center.z) * flat.z) / this._radius;
+      for (const y of [0, s < -0.2 ? cm(260) : cm(85)]) {
+        v.set(x, y, z).project(cam);
+        if (v.z >= 1) return null;
+        b[0] = Math.min(b[0], v.x); b[1] = Math.min(b[1], v.y); b[2] = Math.max(b[2], v.x); b[3] = Math.max(b[3], v.y);
+      }
     }
-    return hi;
+    return b;
+  }
+
+  // la casa più grande che sta fra il titolo e la barra delle scene, e di quanto spostarla per centrarla
+  _fit() {
+    const w = this._card.clientWidth || 1, h = this._card.clientHeight || 1;
+    const top = 62, bottom = this._config.scenes?.length ? 74 : 14;
+    const maxW = 2 * 0.97, maxH = 2 * Math.max(0.3, (h - top - bottom) / h);
+    const cam = this._camera.clone();
+    cam.clearViewOffset();
+    const az = -0.22;
+    let best = null;
+    // nei riquadri quasi quadrati conviene guardarla un po' più dall'alto: riempie anche l'altezza
+    for (const polar of [0.72, 0.64, 0.56]) {
+      const dir = new THREE.Vector3(Math.sin(polar) * Math.sin(az), Math.cos(polar), Math.sin(polar) * Math.cos(az));
+      let lo = this._radius * 0.3, hi = this._radius * 8;
+      for (let i = 0; i < 26; i++) {
+        const mid = (lo + hi) / 2, b = this._screenBox(cam, dir, mid);
+        if (b && b[2] - b[0] <= maxW && b[3] - b[1] <= maxH) hi = mid;
+        else lo = mid;
+      }
+      const b = this._screenBox(cam, dir, hi), area = (b[2] - b[0]) * (b[3] - b[1]);
+      const shift = [(b[0] + b[2]) / 4, (1 - (b[1] + b[3]) / 2) / 2 - (top + h - bottom) / 2 / h];
+      if (!best || area > best.area * 1.04) best = { dir, dist: hi, area, shift };
+    }
+    return best;
+  }
+
+  _applyShift() {
+    const w = this._card.clientWidth, h = this._card.clientHeight, [x, y] = this._shift || [0, 0];
+    this._camera.setViewOffset(w, h, x * w, y * h, w, h);
   }
 
   _resetView(animate) {
-    const polar = 0.72;
-    const az = -0.22;
-    const dir = new THREE.Vector3(Math.sin(polar) * Math.sin(az), Math.cos(polar), Math.sin(polar) * Math.cos(az));
-    const dist = this._fitDistance(dir);
+    const { dir, dist, shift } = this._fit();
+    this._shift = shift;
+    this._applyShift();
     const pos = dir.clone().multiplyScalar(dist).add(this._center);
     this._controls.minDistance = dist * 0.3;
     this._controls.maxDistance = dist * 1.7;
@@ -1477,19 +1513,12 @@ class Casa3dCard extends HTMLElement {
     composer.addPass(new OutputPass());
     this._composer = composer;
     this._gtao = gtao;
-    // il post-processing non conserva la trasparenza: lo sfondo sfumato della card lo disegno io
-    const c = document.createElement('canvas');
-    c.width = c.height = 512;
-    const g = c.getContext('2d');
-    const grad = g.createRadialGradient(256, 180, 0, 256, 256, 400);
-    grad.addColorStop(0, '#2a3134');
-    grad.addColorStop(0.55, '#171b1d');
-    grad.addColorStop(1, '#0e1011');
-    g.fillStyle = grad;
-    g.fillRect(0, 0, 512, 512);
-    const bg = new THREE.CanvasTexture(c);
-    bg.colorSpace = THREE.SRGBColorSpace;
-    this._scene.background = bg;
+    // il bagliore somma solo il colore e non copre: la casa resta su sfondo trasparente e la luce
+    // si posa direttamente sulla pagina
+    Object.assign(bloom.blendMaterial, {
+      blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
+      blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+    });
   }
 
   _resize() {
@@ -1502,7 +1531,7 @@ class Casa3dCard extends HTMLElement {
       this._composer.setSize(w, h);
     }
     this._camera.aspect = w / h;
-    this._camera.updateProjectionMatrix();
+    this._applyShift(); // aggiorna anche la proiezione
     if (!this._userMoved) this._resetView(false);
     this._dirty = true;
   }

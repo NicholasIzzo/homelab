@@ -1,6 +1,7 @@
 # Dashboard "Stile Tablet" — ispirata a matt8707/hass-config (MIT, ~5.2k ★)
-# Riquadri quadrati stile iPad: spento = grigio traslucido, acceso = bianco; anello con il valore
-# (luminosità sulle luci, batteria del telefono sulla persona).
+# Riquadri di vetro scuro; il colore ha un significato solo:
+#   ambra = acceso · azzurro = robot e clima · rosso = guasto · nessun colore = spento o a posto
+# Anello con il valore (luminosità sulle luci, batteria del telefono sulla persona).
 # Rispetto all'originale: niente browser_mod, tema "tablet", font e icone SVG custom (non installati).
 #   tocco = accendi/spegni · tieni premuto = dettagli (colore, luminosità)
 # Card richieste: button-card, layout-card, clock-weather-card (già installate).
@@ -14,6 +15,9 @@ button_card_templates:
     variables:
       state_on: >
         [[[ return ['on','playing','paused','cleaning','returning','home'].includes(entity?.state); ]]]
+      alert: false
+      accent: "[[[ return variables.alert ? '239,100,97' : '255,183,77'; ]]]"
+      glow: "[[[ return variables.alert || variables.state_on; ]]]"
     aspect_ratio: 1/1
     show_icon: true
     show_state: true
@@ -43,9 +47,9 @@ button_card_templates:
         - width: 100%
         - color: >
             [[[
-              if (!variables.state_on) return '#97989c';
-              const c = entity?.attributes?.rgb_color;
-              return c ? `rgb(${c.join(',')})` : '#f4b400';
+              if (!variables.glow) return 'rgba(235,240,245,0.62)';
+              const c = !variables.alert && entity?.attributes?.rgb_color;
+              return `rgb(${c ? c.join(',') : variables.accent})`;
             ]]]
       name:
         - justify-self: start
@@ -59,20 +63,28 @@ button_card_templates:
       state:
         - justify-self: start
         - font-size: 13px
-        - line-height: 115%
-        - opacity: 0.75
+        - line-height: 118%
+        - color: rgba(235,240,245,0.68)
         - max-width: 100%
+        # niente testi tagliati: va a capo, al massimo due righe
+        - white-space: normal
+        - text-align: left
+        - display: -webkit-box
+        - -webkit-line-clamp: 2
+        - -webkit-box-orient: vertical
         - overflow: hidden
-        - text-overflow: ellipsis
       card:
-        - border-radius: 10%
-        - border-width: 0
+        - border-radius: 18px
         - padding: 10%
         - -webkit-tap-highlight-color: rgba(0,0,0,0)
-        - transition: background-color 0.3s ease
-        - color: "[[[ return variables.state_on ? '#4b5254' : '#97989c'; ]]]"
-        - background-color: >
-            [[[ return variables.state_on ? 'rgba(255,255,255,0.85)' : 'rgba(115,115,115,0.25)'; ]]]
+        - transition: border-color 0.3s ease, box-shadow 0.3s ease
+        - color: '#eef1f3'
+        - border: >
+            [[[ return `1px solid ${variables.glow ? `rgba(${variables.accent},0.42)` : 'rgba(255,255,255,0.09)'}`; ]]]
+        - box-shadow: >
+            [[[ return variables.glow ? `0 0 26px -8px rgba(${variables.accent},0.55), inset 0 1px 0 rgba(255,255,255,0.10)` : 'inset 0 1px 0 rgba(255,255,255,0.06)'; ]]]
+        - background: >
+            [[[ return variables.glow ? `linear-gradient(155deg, rgba(${variables.accent},0.27) 0%, rgba(${variables.accent},0.08) 100%)` : 'rgba(255,255,255,0.055)'; ]]]
 
   # ───────────── anello con valore in alto a destra (template "circle" di matt8707) ─────────────
   ring:
@@ -83,11 +95,11 @@ button_card_templates:
           if (v === null || v === undefined || isNaN(v)) return '';
           const r = 22.1, c = 2 * Math.PI * r;
           return `<svg viewBox="0 0 50 50">
-            <circle cx="25" cy="25" r="${r}" style="fill:none;stroke:${variables.ring_color || '#b0b0b0'};stroke-width:2.3;
+            <circle cx="25" cy="25" r="${r}" style="fill:none;stroke:${variables.ring_color || (variables.glow ? `rgb(${variables.accent})` : 'rgba(235,240,245,0.55)')};stroke-width:2.3;
               stroke-dasharray:${c};stroke-dashoffset:${c - v / 100 * c};
               transform:rotate(-90deg);transform-origin:50% 50%"/>
             <text x="50%" y="53%" text-anchor="middle" dominant-baseline="middle"
-              style="font-size:14px;font-weight:700;fill:#97989c">${v}<tspan style="font-size:10.5px">%</tspan></text>
+              style="font-size:14px;font-weight:700;fill:rgba(235,240,245,0.8)">${v}<tspan style="font-size:10.5px">%</tspan></text>
           </svg>`;
         ]]]
     styles:
@@ -135,15 +147,21 @@ button_card_templates:
     tap_action:
       action: more-info
     triggers_update:
-      - sensor.cristofferson_status
       - sensor.cristofferson_battery_level
     variables:
+      accent: "[[[ return variables.alert ? '239,100,97' : '100,181,246'; ]]]"
+      alert: "[[[ return entity?.state === 'error'; ]]]"
       ring_value: >
         [[[ const b = parseInt(states['sensor.cristofferson_battery_level']?.state); return isNaN(b) ? null : b; ]]]
       ring_color: >
-        [[[ const b = parseInt(states['sensor.cristofferson_battery_level']?.state); return b < 20 ? '#e45649' : '#b0b0b0'; ]]]
+        [[[ const b = parseInt(states['sensor.cristofferson_battery_level']?.state); return b < 20 ? '#ef6461' : '#64b5f6'; ]]]
     state_display: >
-      [[[ return states['sensor.cristofferson_status']?.state ?? entity?.state; ]]]
+      [[[
+        const s = entity?.state, b = parseInt(states['sensor.cristofferson_battery_level']?.state);
+        if (s === 'docked') return b < 100 ? 'In carica' : 'In base';
+        return {cleaning:'Pulisce', returning:'Torna alla base', paused:'In pausa', idle:'Fermo', error:'Bloccato',
+                unavailable:'Non raggiungibile'}[s] ?? s;
+      ]]]
 
   # ───────────── persona: foto tonda, anello = batteria del telefono ─────────────
   person:
@@ -156,14 +174,15 @@ button_card_templates:
     triggers_update:
       - sensor.iphone_di_niky_izzo_battery_level
     variables:
+      glow: false
       ring_value: >
         [[[ const b = parseInt(states['sensor.iphone_di_niky_izzo_battery_level']?.state); return isNaN(b) ? null : b; ]]]
       ring_color: >
-        [[[ const b = parseInt(states['sensor.iphone_di_niky_izzo_battery_level']?.state); return b < 20 ? '#e45649' : '#b0b0b0'; ]]]
+        [[[ const b = parseInt(states['sensor.iphone_di_niky_izzo_battery_level']?.state); return b < 20 ? '#ef6461' : 'rgba(235,240,245,0.55)'; ]]]
     state_display: >
       [[[
         const s = entity?.state;
-        return s === 'home' ? 'A casa' : s === 'not_home' ? 'Fuori casa' : (s === 'unknown' || !s) ? 'Posizione sconosciuta' : s;
+        return s === 'home' ? 'A casa' : s === 'not_home' ? 'Fuori casa' : (s === 'unknown' || !s) ? 'Posizione assente' : s;
       ]]]
     styles:
       entity_picture:
@@ -191,11 +210,11 @@ button_card_templates:
       ]]]
     state_display: >
       [[[
-        if (!variables.state_on) return 'Spenta · tieni premuto per accendere';
+        if (!variables.state_on) return 'Tieni premuto per accendere';
         const a = entity.attributes;
         const vol = a.volume_level != null ? ` · Volume ${Math.round(a.volume_level * 100)}%` : '';
         const muted = a.is_volume_muted ? ' · Muto' : '';
-        return (a.source || 'Accesa') + vol + muted;
+        return (a.source && (a.media_title || a.app_name) ? a.source : 'Accesa') + vol + muted;
       ]]]
     styles:
       grid:
@@ -206,19 +225,13 @@ button_card_templates:
         - font-size: 20px
         - font-weight: 600
       card:
-        - border-radius: 5%/15%
-        - padding: 4% 4.5%
-        - color: >
-            [[[ return variables.artwork ? 'rgba(255,255,255,0.92)' : (variables.state_on ? '#4b5254' : '#97989c'); ]]]
+        - padding: 4% 5%
         - background: >
             [[[
               if (variables.artwork)
                 return `linear-gradient(90deg, rgba(18,20,22,0.92) 30%, rgba(18,20,22,0.35) 100%), center / cover no-repeat url("${variables.artwork}")`;
-              return variables.state_on ? 'rgba(255,255,255,0.85)' : 'rgba(115,115,115,0.25)';
+              return variables.glow ? `linear-gradient(155deg, rgba(${variables.accent},0.27) 0%, rgba(${variables.accent},0.08) 100%)` : 'rgba(255,255,255,0.055)';
             ]]]
-      icon:
-        - color: >
-            [[[ return variables.artwork ? 'rgba(255,255,255,0.92)' : (variables.state_on ? '#2196f3' : '#97989c'); ]]]
 
   # ───────────── indicatore percentuale (RAM, volumi): anello rosso oltre la soglia ─────────────
   gauge:
@@ -234,13 +247,9 @@ button_card_templates:
       pct: "[[[ const v = parseFloat(entity?.state); return isNaN(v) ? null : Math.round(v); ]]]"
       alert: "[[[ return variables.pct !== null && variables.pct >= variables.warn; ]]]"
       ring_value: "[[[ return variables.pct; ]]]"
-      ring_color: "[[[ return variables.alert ? '#e45649' : '#b0b0b0'; ]]]"
+      ring_color: "[[[ return variables.alert ? '#ef6461' : 'rgba(235,240,245,0.55)'; ]]]"
     state_display: >
       [[[ return variables.pct === null ? 'Non disponibile' : (variables.alert ? variables.warn_label : 'OK'); ]]]
-    styles:
-      card:
-        - background-color: >
-            [[[ return variables.alert ? 'rgba(228,86,73,0.22)' : 'rgba(115,115,115,0.25)'; ]]]
 
   # ───────────── dischi del NAS (Scrutiny): rosso se uno non è a posto; tocco = Scrutiny ─────────────
   dischi:
@@ -253,21 +262,18 @@ button_card_templates:
       - sensor.disco_sdc_stato
     variables:
       state_on: "[[[ return false; ]]]"
+      alert: "[[[ return variables.bad.length > 0; ]]]"
       bad: >
         [[[ return ['sda','sdb','sdc'].filter(d => states[`sensor.disco_${d}_stato`]?.state !== 'OK'); ]]]
     state_display: >
       [[[
         if (!states['sensor.disco_sda_stato']) return 'Scrutiny non collegato';
         if (!variables.bad.length) return 'Tutti OK';
-        return variables.bad.map(d => `${d}: ${states['sensor.disco_' + d + '_stato'].state}`).join(' · ');
+        return variables.bad.map(d => `${d} ${String(states['sensor.disco_' + d + '_stato']?.state ?? 'n/d').replace(/\s*\(.*\)/, '').toLowerCase()}`).join(' · ');
       ]]]
     tap_action:
       action: url
       url_path: http://192.168.0.36:8087
-    styles:
-      card:
-        - background-color: >
-            [[[ return variables.bad.length ? 'rgba(228,86,73,0.22)' : 'rgba(115,115,115,0.25)'; ]]]
 
   # ───────────── backup: NAS (Restic) e Home Assistant, rosso se uno è in ritardo ─────────────
   backup:
@@ -279,6 +285,7 @@ button_card_templates:
       - binary_sensor.backup_ha_in_ritardo
     variables:
       state_on: "[[[ return false; ]]]"
+      alert: "[[[ return variables.bad.length > 0; ]]]"
       # 'off' = regolare; qualunque altro stato (in ritardo o non disponibile) si vede
       bad: >
         [[[ return [['NAS','nas'],['HA','ha']].filter(x => states[`binary_sensor.backup_${x[1]}_in_ritardo`]?.state !== 'off')
@@ -286,10 +293,6 @@ button_card_templates:
     state_display: "[[[ return variables.bad.length ? variables.bad.join(' · ') : 'Tutti regolari'; ]]]"
     tap_action:
       action: more-info
-    styles:
-      card:
-        - background-color: >
-            [[[ return variables.bad.length ? 'rgba(228,86,73,0.22)' : 'rgba(115,115,115,0.25)'; ]]]
 
   # ───────────── valore con unità (temperatura, carico) e soglia di allarme ─────────────
   metric:
@@ -298,19 +301,15 @@ button_card_templates:
       action: more-info
     variables:
       state_on: "[[[ return false; ]]]"
-      warn: 9999
+      warn: null # soglia di allarme; senza soglia non diventa mai rosso
       val: "[[[ const v = parseFloat(entity?.state); return isNaN(v) ? null : v; ]]]"
-      alert: "[[[ return variables.val !== null && variables.val >= variables.warn; ]]]"
+      alert: "[[[ return variables.warn !== null && variables.val !== null && variables.val >= variables.warn; ]]]"
     state_display: >
       [[[
         if (variables.val === null) return 'Non disponibile';
         const u = entity.attributes.unit_of_measurement ? ' ' + entity.attributes.unit_of_measurement : '';
         return variables.val.toLocaleString('it-IT') + u;
       ]]]
-    styles:
-      card:
-        - background-color: >
-            [[[ return variables.alert ? 'rgba(228,86,73,0.22)' : 'rgba(115,115,115,0.25)'; ]]]
 
   # ───────────── Juventus (Team Tracker) ─────────────
   team:
@@ -348,9 +347,10 @@ button_card_templates:
         - height: 46px
         - border-radius: 23px
         - padding: 0 16px
-        - border: 1px solid rgba(115,115,115,0.2)
-        - background-color: rgba(115,115,115,0.2)
-        - color: '#b8babc'
+        - border: 1px solid rgba(255,255,255,0.09)
+        - box-shadow: inset 0 1px 0 rgba(255,255,255,0.06)
+        - background: rgba(255,255,255,0.055)
+        - color: '#eef1f3'
         - overflow: visible
       name:
         - font-size: 14px
@@ -369,8 +369,8 @@ button_card_templates:
           - padding: 0 5px
           - box-sizing: border-box
           - border-radius: 10px
-          - background: '#8b3333'
-          - color: '#f0f0f0'
+          - background: '#ef6461'
+          - color: '#1d0f0f'
           - font-size: 12px
           - font-weight: 700
           - text-align: center
@@ -425,12 +425,12 @@ button_card_templates:
       card:
         - width: max-content
         - padding: 5px 12px 5px 7px
-        - border: none
         - border-radius: 999px
         - box-shadow: 0 2px 10px rgba(0,0,0,0.35)
         - backdrop-filter: blur(6px)
-        - color: "[[[ return entity?.state === 'on' ? '#3c4244' : '#b8babc'; ]]]"
-        - background: "[[[ return entity?.state === 'on' ? 'rgba(255,255,255,0.9)' : 'rgba(30,33,35,0.75)'; ]]]"
+        - color: '#eef1f3'
+        - border: "[[[ return `1px solid ${entity?.state === 'on' ? 'rgba(255,183,77,0.6)' : 'rgba(255,255,255,0.12)'}`; ]]]"
+        - background: "[[[ return entity?.state === 'on' ? 'rgba(74,54,26,0.92)' : 'rgba(24,28,31,0.85)'; ]]]"
       img_cell:
         - width: 24px
         - height: 24px
@@ -438,9 +438,9 @@ button_card_templates:
         - width: 20px
         - color: >
             [[[
-              if (entity?.state !== 'on') return '#97989c';
+              if (entity?.state !== 'on') return 'rgba(235,240,245,0.62)';
               const c = entity.attributes.rgb_color;
-              return c ? `rgb(${c.join(',')})` : '#f4b400';
+              return c ? `rgb(${c.join(',')})` : '#ffb74d';
             ]]]
       name:
         - justify-self: start
@@ -502,9 +502,9 @@ button_card_templates:
         - text-align: left
         - white-space: normal
     extra_styles: |
-      p { margin: 0 0 6px; font-size: 17px; font-weight: 300; color: #6a7377; }
-      p b { font-weight: 700; color: rgba(255,255,255,0.85); }
-      p.g { font-size: 22px; color: rgba(255,255,255,0.85); }
+      p { margin: 0 0 6px; font-size: 17px; font-weight: 300; color: rgba(235,240,245,0.66); }
+      p b { font-weight: 700; color: #eef1f3; }
+      p.g { font-size: 22px; color: #eef1f3; }
 
 views:
   # ───── Casa 3D: vista principale (card casa3d, sorgente in casa3d/, geometria da tools/piantina.py) ─────
@@ -516,7 +516,7 @@ views:
     layout:
       margin: 0
       padding: 2vw
-      grid-gap: 2vw
+      grid-gap: 1.2vw
       grid-template-columns: 21% 1fr 19%
       grid-template-areas: |
         "sidebar  casa3d  destra"
@@ -545,7 +545,11 @@ views:
             entity: weather.forecast_casa
             locale: it
             time_format: 24
-            forecast_rows: 4
+            sections:
+              forecast_list:
+                count: 5
+                # barre: azzurro = freddo, ambra = caldo (gli stessi colori del resto)
+                gradient: {"-5": '#4a8fd6', "5": '#64b5f6', "15": '#ffd08a', "25": '#ffb74d', "35": '#ef6461'}
             card_mod:
               style: |
                 ha-card { background: none; box-shadow: none; border: none; }
@@ -555,8 +559,8 @@ views:
       - type: custom:casa3d-card
         view_layout:
           grid-area: casa3d
-        # tutta l'altezza dello schermo (meno l'intestazione, se c'è); sul telefono al massimo 1,5x la larghezza
-        height: "min(calc(100vh - 4vw - var(--header-height, 0px)), 150vw)"
+        # tutta l'altezza dello schermo (meno l'intestazione, se c'è); in verticale al massimo quasi quanto la larghezza
+        height: "min(calc(100vh - 4vw - var(--header-height, 0px)), 95vw)"
         weather: weather.forecast_casa
         # orientamento: il lato alto della piantina guarda a sud (181°), il terrazzo a ovest (271°)
         north: 181
@@ -628,7 +632,7 @@ views:
               action: more-info
             card_mod:
               style: |
-                ha-card { border-radius: 18px; overflow: hidden; border: none; background: rgba(115,115,115,0.25); }
+                ha-card { border-radius: 18px; overflow: hidden; border: 1px solid rgba(255,255,255,0.09); box-shadow: none; background: rgba(255,255,255,0.055); }
           - type: grid
             columns: 2
             square: false
@@ -714,7 +718,11 @@ views:
             entity: weather.forecast_casa
             locale: it
             time_format: 24
-            forecast_rows: 4
+            sections:
+              forecast_list:
+                count: 5
+                # barre: azzurro = freddo, ambra = caldo (gli stessi colori del resto)
+                gradient: {"-5": '#4a8fd6', "5": '#64b5f6', "15": '#ffd08a', "25": '#ffb74d', "35": '#ef6461'}
             card_mod:
               style: |
                 ha-card { background: none; box-shadow: none; border: none; }
@@ -790,7 +798,7 @@ views:
             image: /local/piantina.svg?v=559d99dc
             card_mod:
               style: |
-                ha-card { background: rgba(115,115,115,0.12); border: none; border-radius: 24px; overflow: hidden; padding: 1.5%; }
+                ha-card { background: rgba(255,255,255,0.035); border: 1px solid rgba(255,255,255,0.07); box-shadow: none; border-radius: 24px; overflow: hidden; padding: 1.5%; }
             elements:
             - type: custom:button-card
               template: plan_area
@@ -1043,12 +1051,10 @@ views:
                       : 'Riattivo il blocco pubblicità di Pi-hole?'; ]]]
             state_display: >
               [[[ return entity?.state === 'on' ? 'Protezione attiva' : entity?.state === 'off' ? 'Blocco disattivato' : 'Non disponibile'; ]]]
-            styles:
-              icon:
-                - color: "[[[ return entity?.state === 'on' ? '#43a047' : '#e45649'; ]]]"
-              card:
-                - background-color: >
-                    [[[ return entity?.state === 'on' ? 'rgba(255,255,255,0.85)' : 'rgba(228,86,73,0.22)'; ]]]
+            variables:
+              # protezione attiva = a posto (nessun colore); spenta o non disponibile = rosso
+              state_on: "[[[ return false; ]]]"
+              alert: "[[[ return entity?.state !== 'on'; ]]]"
           - type: custom:button-card
             template: metric
             entity: sensor.pi_hole_dns_queries
@@ -1161,7 +1167,7 @@ views:
               - sensor.cristofferson_dust_bag_status
               - sensor.cristofferson_dirty_water_tank_status
             name: >
-              [[[ return `<ha-icon icon="mdi:robot-vacuum" style="width:18px;margin:-3px 6px 0 0"></ha-icon>${states['sensor.cristofferson_status']?.state ?? 'Robot'}`; ]]]
+              [[[ return `<ha-icon icon="mdi:robot-vacuum" style="width:18px;margin:-3px 6px 0 0"></ha-icon>${({cleaning:'Pulisce', returning:'Torna alla base', docked:'In base', paused:'In pausa', idle:'Fermo', error:'Bloccato'})[states['vacuum.cristofferson']?.state] ?? 'Robot'}`; ]]]
             variables:
               notify: "[[[ return entity?.state === 'error'; ]]]"
             tap_action:
