@@ -46,6 +46,7 @@
       'light.soggiorno_luce_lampadario_4': { state: 'on', attributes: { brightness: 200, color_temp_kelvin: 2700 } },
       'light.soggiorno_luce_lampadario_5': { state: 'on', attributes: { brightness: 200, color_temp_kelvin: 2700 } },
       'light.soggiorno_luce_lampadario_6': { state: 'on', attributes: { brightness: 200, color_temp_kelvin: 2700 } },
+      'light.ghiaccioli': { state: 'on', attributes: { brightness: 200, rgb_color: [120, 170, 255] } },
       'switch.ghirlanda': { state: 'on', attributes: {} },
       // robot finto: base in ingresso (coordinate vere del Dreame, mm)
       'vacuum.cristofferson': { state: 'docked', attributes: { battery_level: 100 } },
@@ -71,8 +72,8 @@
     } });
     card.setConfig({ height: '80vh', geometry: '../www/casa3d.json', textures: '../privato/www/', weather: 'weather.forecast_casa', tv: { soggiorno: 'media_player.tv' },
       robot: { vacuum: 'vacuum.cristofferson', map: 'camera.cristofferson_map' },
-      lamps: [{"name": "Ingresso", "room": "ingresso", "entities": ["light.ingresso_luce_ingresso_1", "light.ingresso_luce_ingresso_2", "light.ingresso_luce_ingresso_3"]}, {"name": "Corridoio", "room": "corridoio", "entities": ["light.corridoio_luce_corridoio_1", "light.corridoio_luce_corridoio_2", "light.corridoio_luce_corridoio_3"]}, {"name": "Bagno", "room": "bagno", "entities": ["light.bagno_luce_bagno_1", "light.bagno_luce_bagno_2", "light.bagno_luce_bagno_3"]}, {"name": "Camera", "room": "camera", "at": "center", "entities": ["light.camera_da_letto_luce_letto_1", "light.camera_da_letto_luce_letto_2", "light.camera_da_letto_luce_letto_3"]}, {"name": "Sopra il tavolo", "room": "soggiorno", "at": ["tavolo"], "entities": ["light.soggiorno_luce_lampadario_4", "light.soggiorno_luce_lampadario_5", "light.soggiorno_luce_lampadario_6"]}, {"name": "Tra TV e divano", "room": "soggiorno", "at": ["mobile_tv", "divano_l"], "entities": ["light.soggiorno_luce_lampadario_1", "light.soggiorno_luce_lampadario_2", "light.soggiorno_luce_lampadario_3"]}],
-      tree: 'switch.ghirlanda',
+      lamps: [{"name": "Ingresso", "style": "onde", "room": "ingresso", "entities": ["light.ingresso_luce_ingresso_1", "light.ingresso_luce_ingresso_2", "light.ingresso_luce_ingresso_3"]}, {"name": "Corridoio", "style": "cupola", "room": "corridoio", "entities": ["light.corridoio_luce_corridoio_1", "light.corridoio_luce_corridoio_2", "light.corridoio_luce_corridoio_3"]}, {"name": "Bagno", "style": "onde", "room": "bagno", "entities": ["light.bagno_luce_bagno_1", "light.bagno_luce_bagno_2", "light.bagno_luce_bagno_3"]}, {"name": "Camera", "style": "foglia", "room": "camera", "at": "center", "entities": ["light.camera_da_letto_luce_letto_1", "light.camera_da_letto_luce_letto_2", "light.camera_da_letto_luce_letto_3"]}, {"name": "Sopra il tavolo", "style": "sospensione", "room": "soggiorno", "at": ["tavolo"], "entities": ["light.soggiorno_luce_lampadario_4", "light.soggiorno_luce_lampadario_5", "light.soggiorno_luce_lampadario_6"]}, {"name": "Tra TV e divano", "style": "globo", "room": "soggiorno", "at": ["mobile_tv", "divano_l"], "entities": ["light.soggiorno_luce_lampadario_1", "light.soggiorno_luce_lampadario_2", "light.soggiorno_luce_lampadario_3"]}],
+      tree: 'switch.ghirlanda', terrace_lights: 'light.ghiaccioli', cameras: [{ name: 'Terrazzo', entity: 'camera.terrazzo', pos: [516, 218], height: 235, to: [700, 300] }],
       scenes: [
         { name: 'Buongiorno', icon: 'mdi:weather-sunny', entity: 'script.jarvis_buongiorno' },
         { name: 'Cena', icon: 'mdi:silverware-fork-knife', entity: 'script.scena_cena' },

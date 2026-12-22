@@ -514,32 +514,43 @@ views:
         robot:
           vacuum: vacuum.cristofferson
           map: camera.cristofferson_map
-        # lampadari veri: tocco = pannello con le lampadine, una per una
+        # lampadari veri: tocco = accendi/spegni; tieni premuto = pannello con le lampadine, una per una
         # (soggiorno: lampadine 4-6 sopra il tavolo, 1-3 tra TV e divano — verificato da Nicholas)
         lamps:
           - name: Ingresso
+            style: onde
             room: ingresso
             entities: [light.ingresso_luce_ingresso_1, light.ingresso_luce_ingresso_2, light.ingresso_luce_ingresso_3]
           - name: Corridoio
+            style: cupola
             room: corridoio
             entities: [light.corridoio_luce_corridoio_1, light.corridoio_luce_corridoio_2, light.corridoio_luce_corridoio_3]
           - name: Bagno
+            style: onde
             room: bagno
             entities: [light.bagno_luce_bagno_1, light.bagno_luce_bagno_2, light.bagno_luce_bagno_3]
           - name: Camera
+            style: foglia
             room: camera
             at: center
             entities: [light.camera_da_letto_luce_letto_1, light.camera_da_letto_luce_letto_2, light.camera_da_letto_luce_letto_3]
           - name: Sopra il tavolo
+            style: sospensione
             room: soggiorno
             at: [tavolo]
             entities: [light.soggiorno_luce_lampadario_4, light.soggiorno_luce_lampadario_5, light.soggiorno_luce_lampadario_6]
           - name: Tra TV e divano
+            style: globo
             room: soggiorno
             at: [mobile_tv, divano_l]
             entities: [light.soggiorno_luce_lampadario_1, light.soggiorno_luce_lampadario_2, light.soggiorno_luce_lampadario_3]
-        # luci dell'albero di Natale (presa non ancora in HA: finché manca l'albero resta acceso)
-        tree: switch.ghirlanda_sala_presa_1
+        # luci dell'albero di Natale (presa Smart Life, integrazione Tuya)
+        tree: switch.soggiorno_presa
+        # tenda di luci Govee sul terrazzo (integrazione Govee lights local)
+        terrace_lights: light.h70d1
+        # telecamera EZVIZ del terrazzo (Generic Camera, video locale RTSP): tocco = video dal vivo
+        cameras:
+          - {name: Terrazzo, entity: camera.terrazzo_192_168_0_25, pos: [516, 218], height: 235, to: [700, 300]}
         scenes:
           - {name: Buongiorno, icon: mdi:weather-sunny, entity: script.jarvis_buongiorno}
           - {name: Cena, icon: mdi:silverware-fork-knife, entity: script.scena_cena}
@@ -729,7 +740,7 @@ views:
         square: false
         cards:
           - type: picture-elements
-            image: /local/piantina.svg?v=a2bb7e7f
+            image: /local/piantina.svg?v=559d99dc
             card_mod:
               style: |
                 ha-card { background: rgba(115,115,115,0.12); border: none; border-radius: 24px; overflow: hidden; padding: 1.5%; }

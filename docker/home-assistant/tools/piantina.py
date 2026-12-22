@@ -87,47 +87,60 @@ TERRACE = dict(
 # mobili indicati a mano sulla griglia da 50 cm (python tools/piantina.py --griglia):
 #   (tipo, stanza, cella iniziale, cella finale[, opzioni])
 #   opzioni: "muro=sx|dx|su|giu" = appoggiato al muro più vicino da quel lato (lì va anche la TV);
-#            "prof=NN" = profondità in cm misurata dal muro
+#            "prof=NN" = profondità in cm misurata dal muro; "largh=NN" = larghezza vera in cm (centrata
+#            sulle celle); "lato=" = verso dello schienale senza appoggiarlo al muro; "spost=NN" = spostamento in cm lungo il muro (+ = destra / giù sulla piantina)
 EXTRA = [
-    ("doccia", "bagno", "G1", "G2"),
-    ("lavabo", "bagno", "C1", "D1"),
-    ("scrivania", "ingresso", "C14", "E14"),
-    ("mobiletto", "ingresso", "A14", "A14"),
+    ("doccia", "bagno", "G1", "G2", "muro=dx", "prof=72"),
+    ("lavabo", "bagno", "C1", "D1", "muro=su", "prof=42"),
+    ("pilastro", "bagno", "E1", "E1", "muro=su", "prof=22", "largh=54", "spost=8"),
+    ("lavatrice", "bagno", "G3", "G3", "muro=dx", "prof=55", "largh=60", "spost=5"),
+    ("scrivania", "ingresso", "C14", "E14", "muro=giu", "prof=70"),
+    ("mobiletto", "ingresso", "A14", "A14", "muro=giu", "prof=45", "largh=38", "spost=7"),
     ("cucina", "soggiorno", "G13", "P13", "muro=giu", "prof=40"),
     ("albero", "soggiorno", "Q9", "Q9"),
-    ("mobile_tv", "soggiorno", "F10", "F11", "muro=sx", "prof=40"),
+    # misure e posizioni lungo il muro ricavate dalle foto (mobile sospeso contro l'angolo, poi il varco)
+    ("mobile_tv", "soggiorno", "F10", "F11", "muro=sx", "prof=40", "largh=142", "spost=-45"),
+    ("clima", "soggiorno", "F12", "F12", "muro=sx", "prof=20", "largh=84"),
+    ("porta_ingresso", "ingresso", "A10", "A11", "muro=sx", "prof=6", "largh=100", "spost=-18"),
     ("armadio", "camera", "I1", "I4", "muro=sx", "prof=60"),
-    ("mobile_tv", "camera", "M7", "N7", "muro=giu", "prof=40"),
-    ("libreria", "camera", "P7", "Q7", "muro=giu", "prof=24"),  # Rebecca grigio cemento, P 24 cm
-    # terrazzo (posizioni da confermare: dalle foto si vede cosa c'è, non dove di preciso)
-    ("divano_lyra", "terrazzo", "U2", "W3", "muro=su", "prof=75"),
-    ("poltrona_lyra", "terrazzo", "S4", "T5"),
-    ("poltrona_lyra", "terrazzo", "X4", "Y5"),
-    ("tavolino_lyra", "terrazzo", "U4", "W4"),
-    ("armadietto_nero", "terrazzo", "R5", "R6", "muro=sx", "prof=40"),
-    ("tavolo_terrazzo", "terrazzo", "T9", "W10"),
-    ("condizionatore", "terrazzo", "R12", "R13", "muro=sx", "prof=30"),
+    ("cassettiera_tv", "camera", "M7", "N7", "muro=giu", "prof=46", "largh=120", "spost=8"),
+    ("libreria", "camera", "P7", "Q7", "muro=giu", "prof=24", "largh=120", "spost=-14"),  # 2 Rebecca da 60 cm
+    ("panca", "camera", "K7", "L7", "muro=giu", "prof=46", "largh=86", "spost=-2"),
+    # terrazzo, dalle foto: salotto verso il muro in alto, tavolo in basso, clima e armadietto lungo la casa
+    ("poltrona_lyra", "terrazzo", "S2", "T3", "lato=sx"),
+    ("poltrona_lyra", "terrazzo", "S4", "T5", "lato=sx"),
+    ("divano_lyra", "terrazzo", "U6", "W7", "lato=giu"),
+    ("tavolino_lyra", "terrazzo", "V3", "V4", "lato=sx", "spost=20"),
+    ("fioriera", "terrazzo", "U2", "V2", "muro=su", "prof=36"),
+    ("condizionatore", "terrazzo", "R7", "R7", "muro=sx", "prof=36", "largh=84", "spost=-4"),
+    ("armadietto_nero", "terrazzo", "R8", "R8", "muro=sx", "prof=42", "largh=46", "spost=18"),
+    ("tavolo_terrazzo", "terrazzo", "V9", "W12", "lato=sx"),
+    ("cassapanca", "terrazzo", "S14", "T14", "muro=giu", "prof=44"),
 ]
 
-# porte: (cella, cella, verso di apertura su|giu|sx|dx, larghezza cm[, "fine"=cerniera in basso/a destra]).
+# porte: (cella, cella, verso di apertura su|giu|sx|dx, larghezza cm[, "fine"=cerniera in basso/a destra]
+#         [, "varco"=apertura senza porta | "vetrata"=portafinestra a tre ante]).
 # Il muro viene cercato vicino alle celle indicate; la porta è centrata sul tratto indicato.
 PORTE = [
     ("D8", "E8", "su", 80),   # corridoio <-> ingresso
     ("H6", "H7", "dx", 80),   # corridoio <-> camera (a metà tra 6 e 7)
-    ("F12", "F12", "dx", 80, "fine"),  # ingresso <-> soggiorno (cerniera lato cucina: l'anta non urta la TV)
+    ("Q4", "Q5", "dx", 230, "vetrata"),    # camera <-> terrazzo
+    ("Q10", "Q12", "dx", 230, "vetrata"),  # soggiorno <-> terrazzo
+    ("F12", "F12", "dx", 80, "varco"),  # ingresso <-> soggiorno: passaggio aperto, senza anta (foto)
 ]
 
 # ── mobili (mm, dall'attributo `furnitures`) ──────────────────────────────────
-FURNITURE = [
-    ("letto", -4825, 3975, 2000, 1700),
-    ("comodino", -4775, 3375, 400, 500),
-    ("comodino", -4825, 5725, 400, 500),
-    ("wc", -3425, 1175, 600, 400),
-    ("divano_l", -1375, 2225, 2300, 1700),
-    ("tavolo", -525, 4525, 1200, 800),
-    ("scarpiera", -1100, -1500, 250, 1150),  # robot: -1200, -1725, 250x1200 (finiva sul muro)
-    ("wc", -3625, -925, 300, 500),
-    ("wc", -4275, -1200, 400, 550),
+FURNITURE = [  # ultimo valore: lato del muro a cui è appoggiato
+    ("letto", -4825, 3975, 2000, 1700, "su"),
+    ("comodino", -4775, 3375, 400, 500, "su"),
+    ("comodino", -4825, 5725, 400, 500, "su"),
+    ("divano_l", -1375, 2225, 2300, 1700, "dx"),
+    ("tavolo", -525, 4525, 1200, 800, "sx"),
+    ("scarpiera", -1100, -1500, 250, 1150, "su"),  # robot: -1200, -1725, 250x1200 (finiva sul muro)
+    # il robot segna 3 "wc": i due affiancati sulla parete sono wc e bidet (foto); il terzo,
+    # da solo vicino alla porta (-3425, 1175, 600x400), non corrisponde a nessun sanitario
+    ("wc", -3625, -925, 300, 500, "sx"),
+    ("bidet", -4275, -1200, 400, 550, "sx"),
 ]
 
 WALL = "rgba(255,255,255,0.55)"
@@ -240,7 +253,7 @@ def draw(kind, x0, y0, x1, y1, lato="sx"):
         out.append(f'<polygon points="{" ".join(pts)}" fill="rgba(76,175,80,0.45)" '
                    f'stroke="rgba(129,199,132,0.8)" stroke-width="1"/>')
         out.append(f'<circle cx="{f(cx)}" cy="{f(cy)}" r="3.2" fill="#ffd54f"/>')
-    elif kind == "mobile_tv":  # mobile basso + TV appesa al muro (sul lato `lato`), larga al massimo ~125 cm
+    elif kind in ("mobile_tv", "cassettiera_tv"):  # mobile basso + TV appesa al muro (sul lato `lato`), larga al massimo ~125 cm
         out.append(rect(x0, y0, x1, y1, rx=2))
         cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
         tv = 'fill="rgba(255,255,255,0.75)"'
@@ -280,22 +293,35 @@ def draw(kind, x0, y0, x1, y1, lato="sx"):
                 yy = y0 + h * t
                 out.append(f'<line x1="{f(x0 + 1.5)}" y1="{f(yy)}" x2="{f(x0 + 1.5 + (w - 3) * k)}" y2="{f(yy)}" '
                            f'stroke="{FURN_LINE}" stroke-width="0.8"/>')
-    elif kind == "tavolo_terrazzo":  # tavolo allungabile + sedie a sdraio bianche sui lati lunghi
+    elif kind == "tavolo_terrazzo":  # tavolo allungabile + due sedie per lato lungo
         out.append(rect(x0, y0, x1, y1, rx=2))
-        cw = min(w / 3 - 4, 26)
-        for i in range(3):
-            cx = x0 + w * (i + 0.5) / 3
-            out.append(rect(cx - cw / 2, y0 - 16, cx + cw / 2, y0 - 3, rx=3))
-            out.append(rect(cx - cw / 2, y1 + 3, cx + cw / 2, y1 + 16, rx=3))
-    elif kind in ("divano_lyra", "poltrona_lyra"):  # telaio bianco + cuscini
+        for t in (0.28, 0.72):
+            cy = y0 + h * t
+            out.append(rect(x0 - 17, cy - 13, x0 - 3, cy + 13, rx=3))
+            out.append(rect(x1 + 3, cy - 13, x1 + 17, cy + 13, rx=3))
+    elif kind in ("divano_lyra", "poltrona_lyra"):  # telaio bianco + cuscini, schienale dal lato `lato`
         out.append(rect(x0, y0, x1, y1, rx=3))
-        n = 2 if kind == "divano_lyra" else 1
-        for i in range(n):
-            a = x0 + 4 + i * (w - 8) / n
-            out.append(rect(a + 1, y0 + h * 0.3, a + (w - 8) / n - 1, y1 - 4, rx=3))
-    elif kind in ("tavolino_lyra", "armadietto_nero", "condizionatore"):
+        if lato in ("su", "giu"):
+            t = 4 if lato == "giu" else h * 0.3
+            for i in range(2):
+                a = x0 + 4 + i * (w - 8) / 2
+                out.append(rect(a + 1, y0 + t, a + (w - 8) / 2 - 1, y0 + t + h * 0.6, rx=3))
+        else:
+            out.append(rect(x0 + w * 0.3, y0 + 5, x1 - 4, y1 - 5, rx=3))
+    elif kind in ("tavolino_lyra", "armadietto_nero", "condizionatore", "pilastro", "fioriera", "cassapanca"):
         out.append(rect(x0, y0, x1, y1, rx=2))
-    elif kind == "wc":
+    elif kind == "lavatrice":
+        out.append(rect(x0, y0, x1, y1, rx=2))
+        out.append(f'<circle cx="{f((x0 + x1) / 2)}" cy="{f((y0 + y1) / 2)}" r="{f(min(w, h) * 0.3)}" fill="none" '
+                   f'stroke="{FURN_LINE}" stroke-width="1"/>')
+    elif kind == "panca":  # panca contenitore con le estremità smussate
+        out.append(rect(x0, y0, x1, y1, rx=9))
+    elif kind == "clima":  # split in alto sul muro: solo tratteggiato
+        out.append(f'<rect x="{f(x0)}" y="{f(y0)}" width="{f(w)}" height="{f(h)}" rx="2" fill="none" '
+                   f'stroke="{FURN_LINE}" stroke-width="1" stroke-dasharray="3 3"/>')
+    elif kind == "porta_ingresso":  # porta blindata, chiusa
+        out.append(rect(x0, y0, x1, y1, rx=1, fill="rgba(255,255,255,0.35)"))
+    elif kind in ("wc", "bidet"):
         out.append(rect(x0, y0, x1, y1, rx=4))
         out.append(f'<ellipse cx="{f((x0 + x1) / 2)}" cy="{f((y0 + y1) / 2)}" rx="{f(w * 0.3)}" '
                    f'ry="{f(h * 0.3)}" fill="none" stroke="{FURN_LINE}" stroke-width="1"/>')
@@ -332,7 +358,7 @@ def main():
     parts = [f'<polygon points="{pts}" fill="rgba(129,199,132,0.06)" stroke="rgba(255,255,255,0.35)" '
              f'stroke-width="2" stroke-dasharray="6 4" stroke-linejoin="round"/>']
     # porte: il muro viene "bucato" con una maschera, poi si disegnano anta e arco di apertura
-    doors, holes, leaves = [], [], []
+    doors, holes, leaves, windows = [], [], [], []
     edges = [(poly[i], poly[(i + 1) % len(poly)]) for poly in allpolys for i in range(len(poly))]
     def walls_near(horizontal, lo, hi, a0, a1):
         """muri (coordinata) paralleli alla porta, nella fascia lo..hi e sovrapposti al tratto a0..a1"""
@@ -343,7 +369,7 @@ def main():
                 and min(p[1], q[1]) < a1 and max(p[1], q[1]) > a0]
 
     for c0, c1, verso, larg, *cern in PORTE:
-        fine = "fine" in cern
+        fine, varco = "fine" in cern, "varco" in cern
         a, b = cell(c0), cell(c1)
         w = larg * 10 / MM_PER_UNIT
         arc = f'fill="none" stroke="{FURN_LINE}" stroke-width="1" stroke-dasharray="3 3"'
@@ -354,6 +380,8 @@ def main():
             assert ws, f"porta {c0}-{c1}: nessun muro orizzontale vicino"
             wy, gap = (min(ws) + max(ws)) / 2, (max(ws) - min(ws)) / 2 + 5
             holes.append((x0, wy - gap, x1, wy + gap))
+            if varco:
+                continue
             sg = 1 if verso == "giu" else -1
             yb = wy + sg * gap
             hx, fx = (x1, x0) if fine else (x0, x1)
@@ -368,6 +396,13 @@ def main():
             assert ws, f"porta {c0}-{c1}: nessun muro verticale vicino"
             wx, gap = (min(ws) + max(ws)) / 2, (max(ws) - min(ws)) / 2 + 5
             holes.append((wx - gap, y0, wx + gap, y1))
+            if "vetrata" in cern:
+                windows.append(holes[-1])
+                doors.append("".join(f'<line x1="{f(wx + d)}" y1="{f(y0)}" x2="{f(wx + d)}" y2="{f(y1)}" stroke="{WALL}" stroke-width="1"/>'
+                                     for d in (-2, 2)))
+                continue
+            if varco:
+                continue
             sg = 1 if verso == "dx" else -1
             xb = wx + sg * gap
             hy, fy = (y1, y0) if fine else (y0, y1)
@@ -394,8 +429,8 @@ def main():
     tx, ty = terrace["vlabel"]
     parts.append(f'<text x="{f(tx)}" y="{f(ty)}" text-anchor="middle" font-family="sans-serif" font-size="14" '
                  f'letter-spacing="2" fill="rgba(255,255,255,0.35)">TERRAZZO</text>')
-    for kind, *mm in FURNITURE:
-        parts.append(draw(kind, *mm_rect(*mm)))
+    for kind, *mm, lato in FURNITURE:
+        parts.append(draw(kind, *mm_rect(*mm), lato))
     for kind, room, c0, c1, *opt in EXTRA:
         rp = (rooms[room] if room in rooms else terrace)["vpoly"]
         rx0, ry0 = min(x for x, _ in rp) + 3, min(y for _, y in rp) + 3
@@ -403,7 +438,7 @@ def main():
         a, b = cell(c0), cell(c1)
         x0, y0, x1, y1 = max(a[0], rx0), max(a[1], ry0), min(b[2], rx1), min(b[3], ry1)
         opts = dict(o.split("=") for o in opt)
-        lato = opts.get("muro", "sx")
+        lato = opts.get("muro", opts.get("lato", "sx"))
         prof = int(opts["prof"]) * 10 / MM_PER_UNIT if "prof" in opts else None
         redges = [(rp[i], rp[(i + 1) % len(rp)]) for i in range(len(rp))]
         cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
@@ -423,6 +458,13 @@ def main():
             else:
                 x1 = min(x for x in vs if x >= x0) - 3
                 x0 = x1 - prof if prof else x0
+        oriz = lato in ("su", "giu")
+        spost = int(opts.get("spost", 0)) * 10 / MM_PER_UNIT
+        half = int(opts["largh"]) * 5 / MM_PER_UNIT + 1 if "largh" in opts else None
+        if oriz:
+            x0, x1 = (cx + spost - half, cx + spost + half) if half else (x0 + spost, x1 + spost)
+        else:
+            y0, y1 = (cy + spost - half, cy + spost + half) if half else (y0 + spost, y1 + spost)
         parts.append(draw(kind, x0 + 1, y0 + 1, x1 - 1, y1 - 1, lato))
     one_m = 1000 / MM_PER_UNIT
     sx, sy = vx + vw - pad - one_m - 6, vy + vh - pad - 4
@@ -446,6 +488,7 @@ def main():
         terrace=dict(name=terrace["name"], poly=R(terrace["vpoly"]), label=R([terrace["vlabel"]])[0]),
         holes=[[round(v, 1) for v in h_] for h_ in holes],
         leaves=[[round(v, 1) for v in l_] for l_ in leaves],
+        windows=[[round(v, 1) for v in w_] for w_ in windows],
         furniture=REC,
         # mm del robot (vacuum_position / charger_position) -> piantina: X = a*x + b*y + c, Z = d*x + e*y + f
         robot=robot_affine(),
