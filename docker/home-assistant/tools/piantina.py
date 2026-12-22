@@ -93,7 +93,8 @@ EXTRA = [
     ("doccia", "bagno", "G1", "G2", "muro=dx", "prof=72"),
     ("lavabo", "bagno", "C1", "D1", "muro=su", "prof=42"),
     ("pilastro", "bagno", "E1", "E1", "muro=su", "prof=22", "largh=54", "spost=8"),
-    ("lavatrice", "bagno", "G3", "G3", "muro=dx", "prof=55", "largh=60", "spost=5"),
+    ("lavatrice", "bagno", "F5", "F5", "muro=dx", "prof=55", "largh=60", "spost=-14"),  # nell'angolo, lontana dalla doccia
+    ("colonna_bagno", "bagno", "B1", "B1", "muro=su", "prof=30", "largh=35", "spost=1"),  # sospesa, a sinistra del lavandino
     ("scrivania", "ingresso", "C14", "E14", "muro=giu", "prof=70"),
     ("mobiletto", "ingresso", "A14", "A14", "muro=giu", "prof=45", "largh=38", "spost=7"),
     ("cucina", "soggiorno", "G13", "P13", "muro=giu", "prof=40"),
@@ -308,7 +309,7 @@ def draw(kind, x0, y0, x1, y1, lato="sx"):
                 out.append(rect(a + 1, y0 + t, a + (w - 8) / 2 - 1, y0 + t + h * 0.6, rx=3))
         else:
             out.append(rect(x0 + w * 0.3, y0 + 5, x1 - 4, y1 - 5, rx=3))
-    elif kind in ("tavolino_lyra", "armadietto_nero", "condizionatore", "pilastro", "fioriera", "cassapanca"):
+    elif kind in ("tavolino_lyra", "armadietto_nero", "condizionatore", "pilastro", "fioriera", "cassapanca", "colonna_bagno"):
         out.append(rect(x0, y0, x1, y1, rx=2))
     elif kind == "lavatrice":
         out.append(rect(x0, y0, x1, y1, rx=2))

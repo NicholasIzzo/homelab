@@ -54,7 +54,7 @@ import { furniture, furnitureMaterials } from './mobili.js';
 import { lampada, ghiaccioli } from './luci.js';
 import { Meteo, METEO } from './meteo.js';
 
-const VERSION = '1.9.0';
+const VERSION = '1.9.1';
 
 // Cielo in base all'altezza vera del sole (gradi): intensità e colore del sole, cielo, riflessi.
 // Sotto -5° il sole lascia il posto alla luna; a -5° la luce diretta è spenta, così il cambio non si vede.
@@ -427,6 +427,7 @@ class Casa3dCard extends HTMLElement {
       rug: std(0xa58f86, 1),
       deskLeg: std(0xf1f0ed, 0.45),
       bathGrey: std(0x9a9c9e, 0.55),     // mobile bagno grigio
+      bathAnthracite: std(0x3a3d41, 0.5), // colonna sospesa del bagno
       rebecca: std(0x9b9790, 0.85),      // libreria grigio cemento
       trunk: std(0x5a3a22, 0.9),
       door: std(0xf2efe9, 0.55),
@@ -820,16 +821,18 @@ class Casa3dCard extends HTMLElement {
     this._bindPress(renderer.domElement, (ev) => {
       const r = pick(ev);
       if (this._openL || this._openT || !(this._rpop?.hidden ?? true)) { // primo tocco fuori: chiude il pannello
+        const era = this._openL;
         this._closePanels();
+        if (r?.lamp && r.lamp !== era) this._tapLamp(r.lamp); // tocco su un altro lampadario: passa a quello
         return;
       }
-      if (r?.lamp) return this._toggleLamp(r.lamp);
+      if (r?.lamp) return this._tapLamp(r.lamp);
       if (r?.smart) return this._tapSmart(r.smart);
       if (r === 'robot') this._openRobot(true);
       else if (r) this._toggle(r);
     }, (ev) => {
       const r = pick(ev);
-      if (r?.lamp) { this._closePanels(); this._openLamp(r.lamp); }
+      if (r?.lamp) { this._closePanels(); this._tapLamp(r.lamp); }
       else if (r?.smart) this._holdSmart(r.smart);
       else if (r === 'robot') this._moreInfo(this._config.robot.vacuum);
       else if (r) this._moreInfo(r.entity);
@@ -1154,6 +1157,13 @@ class Casa3dCard extends HTMLElement {
     o.waitT = setTimeout(() => { o.wait = null; o.el.classList.remove('wait'); }, 25000);
   }
 
+  // tocco su un lampadario: colori, luminosità e lampadine (per accendere tutta la stanza c'è la sua icona)
+  _tapLamp(L) {
+    this._openLamp(L);
+    const st = this._hass?.states || {};
+    if (!L.entities.some((e) => st[e] && st[e].state !== 'unavailable')) this._toast(`Luce ${L.name}: non raggiungibile. L'interruttore a muro è spento?`);
+  }
+
   _toggleLamp(L) {
     const st = this._hass?.states || {};
     const ok = L.entities.filter((e) => st[e] && st[e].state !== 'unavailable');
@@ -1419,6 +1429,7 @@ class Casa3dCard extends HTMLElement {
     let p0 = null;
     let timer = null;
     let held = false;
+    const gioco = (ev) => (ev.pointerType === 'touch' ? 14 : 6); // il dito non sta mai del tutto fermo
     el.addEventListener('pointerdown', (ev) => {
       t0 = performance.now();
       p0 = [ev.clientX, ev.clientY];
@@ -1430,13 +1441,13 @@ class Casa3dCard extends HTMLElement {
       }, 550);
     });
     el.addEventListener('pointermove', (ev) => {
-      if (p0 && Math.hypot(ev.clientX - p0[0], ev.clientY - p0[1]) > 6) clearTimeout(timer);
+      if (p0 && Math.hypot(ev.clientX - p0[0], ev.clientY - p0[1]) > gioco(ev)) clearTimeout(timer);
     });
     el.addEventListener('pointerup', (ev) => {
       clearTimeout(timer);
       if (!p0 || held) return;
       const moved = Math.hypot(ev.clientX - p0[0], ev.clientY - p0[1]);
-      if (moved < 6 && performance.now() - t0 < 500) onTap(ev);
+      if (moved < gioco(ev) && performance.now() - t0 < 500) onTap(ev);
       p0 = null;
     });
     el.addEventListener('pointercancel', () => clearTimeout(timer));

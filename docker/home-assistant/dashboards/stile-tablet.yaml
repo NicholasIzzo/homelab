@@ -148,6 +148,8 @@ button_card_templates:
       action: more-info
     triggers_update:
       - sensor.cristofferson_battery_level
+      - sensor.cristofferson_cleaning_progress
+      - sensor.robot_fine_pulizia
     variables:
       accent: "[[[ return variables.alert ? '239,100,97' : '100,181,246'; ]]]"
       alert: "[[[ return entity?.state === 'error'; ]]]"
@@ -159,6 +161,11 @@ button_card_templates:
       [[[
         const s = entity?.state, b = parseInt(states['sensor.cristofferson_battery_level']?.state);
         if (s === 'docked') return b < 100 ? 'In carica' : 'In base';
+        if (s === 'cleaning') { // l'ora di fine arriva da metà lavoro in poi (packages/robot.yaml)
+          const p = parseInt(states['sensor.cristofferson_cleaning_progress']?.state), f = new Date(states['sensor.robot_fine_pulizia']?.state);
+          if (!isNaN(f)) return `Fine verso le ${f.toLocaleTimeString('it-IT', {hour: '2-digit', minute: '2-digit'})}`;
+          if (!isNaN(p)) return `Pulisce · ${p}%`;
+        }
         return {cleaning:'Pulisce', returning:'Torna alla base', paused:'In pausa', idle:'Fermo', error:'Bloccato',
                 unavailable:'Non raggiungibile'}[s] ?? s;
       ]]]
@@ -172,13 +179,13 @@ button_card_templates:
     tap_action:
       action: more-info
     triggers_update:
-      - sensor.iphone_di_niky_izzo_battery_level
+      - sensor.telefono_batteria
     variables:
       glow: false
       ring_value: >
-        [[[ const b = parseInt(states['sensor.iphone_di_niky_izzo_battery_level']?.state); return isNaN(b) ? null : b; ]]]
+        [[[ const b = parseInt(states['sensor.telefono_batteria']?.state); return isNaN(b) ? null : b; ]]]
       ring_color: >
-        [[[ const b = parseInt(states['sensor.iphone_di_niky_izzo_battery_level']?.state); return b < 20 ? '#ef6461' : 'rgba(235,240,245,0.55)'; ]]]
+        [[[ const b = parseInt(states['sensor.telefono_batteria']?.state); return b < 20 ? '#ef6461' : 'rgba(235,240,245,0.55)'; ]]]
     state_display: >
       [[[
         const s = entity?.state;
@@ -469,6 +476,7 @@ button_card_templates:
       - light.corridoio_corridoio
       - person.nicholas
       - vacuum.cristofferson
+      - sensor.robot_fine_pulizia
       - sensor.juventus
       - sensor.sun_next_setting
     name: >
@@ -484,7 +492,8 @@ button_card_templates:
         const j = states['sensor.juventus'], ja = j?.attributes || {};
         const juve = j?.state === 'IN' ? `Juve in campo: <b>${ja.team_score}–${ja.opponent_score}</b>`
                    : j?.state === 'PRE' ? `Juve–${ja.opponent_abbr ?? '?'} <b>${ja.kickoff_in ?? ''}</b>` : '';
-        const vac = states['vacuum.cristofferson']?.state === 'cleaning' ? `Cristofferson <b>sta pulendo</b>` : '';
+        const fine = hm(states['sensor.robot_fine_pulizia']?.state);
+        const vac = states['vacuum.cristofferson']?.state === 'cleaning' ? (fine ? `Cristofferson finisce <b>verso le ${fine}</b>` : `Cristofferson <b>sta pulendo</b>`) : '';
         return [
           `<p class="g">${g}, <b>Nicholas</b></p>`,
           `<p>${on === 0 ? 'Tutte le luci sono <b>spente</b>' : `<b>${on}</b> ${on === 1 ? 'stanza illuminata' : 'stanze illuminate'}`}</p>`,
@@ -597,7 +606,7 @@ views:
         robot:
           vacuum: vacuum.cristofferson
           map: camera.cristofferson_map
-        # lampadari veri: tocco = accendi/spegni; tieni premuto = pannello con le lampadine, una per una
+        # lampadari veri: tocco = pannello con colori, luminosità e lampadine una per una
         # (soggiorno: lampadine 4-6 sopra il tavolo, 1-3 tra TV e divano — verificato da Nicholas)
         lamps:
           - name: Ingresso
@@ -680,6 +689,13 @@ views:
               - type: custom:button-card
                 template: backup
                 entity: binary_sensor.backup_nas_in_ritardo
+          - type: custom:button-card
+            template: footer
+            name: >
+              <ha-icon icon="mdi:chart-line" style="width:18px;margin:-3px 6px 0 0"></ha-icon>Andamento
+            tap_action:
+              action: navigate
+              navigation_path: /dashboard-tablet/andamento
           - type: custom:button-card
             template: footer
             name: >
@@ -826,10 +842,10 @@ views:
         square: false
         cards:
           - type: picture-elements
-            image: /local/piantina.svg?v=559d99dc
+            image: /local/piantina.svg?v=ee53effc
             card_mod:
               style: |
-                ha-card { background: rgba(255,255,255,0.035); border: 1px solid rgba(255,255,255,0.07); box-shadow: none; border-radius: 24px; overflow: hidden; padding: 1.5%; }
+                ha-card { background: rgba(115,115,115,0.12); border: none; border-radius: 24px; overflow: hidden; padding: 1.5%; }
             elements:
             - type: custom:button-card
               template: plan_area
@@ -1206,10 +1222,53 @@ views:
               action: more-info
           - type: custom:button-card
             template: footer
-            entity: sensor.iphone_di_niky_izzo_battery_level
+            entity: sensor.telefono_batteria
             name: >
-              [[[ return `<ha-icon icon="mdi:cellphone" style="width:18px;margin:-3px 6px 0 0"></ha-icon>iPhone · ${entity?.state ?? '–'}%`; ]]]
+              [[[ return `<ha-icon icon="mdi:cellphone" style="width:18px;margin:-3px 6px 0 0"></ha-icon>iPhone · ${parseInt(entity?.state) >= 0 ? parseInt(entity.state) + '%' : 'n.d.'}`; ]]]
             variables:
               notify: "[[[ return parseInt(entity?.state) < 20; ]]]"
             tap_action:
               action: more-info
+
+  # ───── Andamento: ultime 24 ore o 7 giorni (card www/andamento-card.js, legge lo storico di HA) ─────
+  - title: Andamento
+    path: andamento
+    icon: mdi:chart-line
+    type: custom:grid-layout
+    background: "radial-gradient(ellipse 90% 80% at 50% 38%, #2a2019 0%, #181310 52%, #0d0b0a 100%) fixed"
+    layout:
+      margin: 0
+      padding: 2vw
+      grid-template-columns: minmax(0, 1fr)
+      grid-template-areas: |
+        "andamento"
+      mediaquery:
+        # telefono
+        "(max-width: 800px)":
+          padding: 4vw
+    cards:
+      - type: custom:andamento-card
+        view_layout:
+          grid-area: andamento
+        title: Andamento
+        back: /dashboard-tablet/casa
+        lights:
+          - {entity: light.soggiorno_soggiorno, name: Soggiorno}
+          - {entity: light.camera_da_letto_camera_da_letto, name: Camera}
+          - {entity: light.bagno_bagno, name: Bagno}
+          - {entity: light.corridoio_corridoio, name: Corridoio}
+          - {entity: light.ingresso_ingresso, name: Ingresso}
+          - {entity: light.h70d1, name: Terrazzo}
+        robot:
+          vacuum: vacuum.cristofferson
+          area: sensor.cristofferson_total_cleaned_area
+          progress: sensor.cristofferson_cleaning_progress
+          end: sensor.robot_fine_pulizia
+        lines:
+          - {entity: sensor.nas_cpu_temperatura, name: Temperatura del NAS, unit: "°C", min: 30, max: 60}
+          - {entity: sensor.nas_ram_uso, name: Memoria del NAS, unit: "%", min: 0, max: 100, fill: true}
+          - {entity: sensor.pi_hole_ads_percentage_blocked, name: Pubblicità bloccata da Pi-hole, unit: "%", min: 0, max: 60, fill: true}
+        disks:
+          - {entity: sensor.disco_sda_temperatura, status: sensor.disco_sda_stato, name: sda}
+          - {entity: sensor.disco_sdb_temperatura, status: sensor.disco_sdb_stato, name: sdb}
+          - {entity: sensor.disco_sdc_temperatura, status: sensor.disco_sdc_stato, name: sdc}

@@ -1,0 +1,23 @@
+# Package "robot": a che ora finisce Cristofferson.
+# Il robot dà la percentuale di avanzamento e i minuti di pulizia; l'ora è una proporzione tra i due.
+# Provata sulle pulizie vere dal 17 al 22/12/2026: sotto metà lavoro sbaglia anche di 90 minuti (la percentuale
+# si ferma quando lava i panni e a volte torna indietro), da metà in poi di 10-20. Perciò compare solo dal 50%.
+# I primi 20 minuti sono esclusi perché all'inizio può restare la percentuale della pulizia precedente.
+# Deploy: ../deploy-dashboard.sh, poi Ricarica entità template (la prima volta: riavvio di HA).
+
+template:
+  - sensor:
+      - name: Robot fine pulizia
+        unique_id: robot_fine_pulizia
+        icon: mdi:flag-checkered
+        device_class: timestamp
+        availability: >-
+          {% set p = states('sensor.cristofferson_cleaning_progress') | float(0) %}
+          {{ is_state('vacuum.cristofferson', 'cleaning') and 50 <= p < 100
+             and states('sensor.cristofferson_cleaning_time') | float(0) >= 20 }}
+        # arrotondata ai 5 minuti: più precisa di così sarebbe finta
+        state: >-
+          {% set p = states('sensor.cristofferson_cleaning_progress') | float(0) %}
+          {% set minuti = states('sensor.cristofferson_cleaning_time') | float(0) %}
+          {% set fine = as_timestamp(now()) + minuti * 60 * (100 - p) / p if p > 0 else 0 %}
+          {{ ((fine / 300) | round(0) * 300) | as_datetime | as_local }}

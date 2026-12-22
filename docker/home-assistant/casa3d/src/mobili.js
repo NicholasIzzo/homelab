@@ -1114,6 +1114,13 @@ function lavabo(card, k, M, f) {
   h.disc(0, 148, 2.4, 37, 0.5, M.mirrorLed, 56);
   h.disc(0, 148, 2.9, 33.5, 0.3, M.mirror, 56);
 }
+function colonnaBagno(card, k, M, f) {
+  // colonna sospesa grigio antracite, due ante a spinta (senza maniglie)
+  const h = hung(card, k, f), a = k.W / 2, D = k.D;
+  h.b(-a, 0, a, D - 2, 38, 188, M.bathAnthracite);
+  h.b(-a + 0.3, D - 2, a - 0.3, D, 38.3, 112.6, M.bathAnthracite);
+  h.b(-a + 0.3, D - 2, a - 0.3, D, 113.4, 187.7, M.bathAnthracite);
+}
 function doccia(card, k, M, f) {
   // cabina ad angolo: piatto bianco, profili cromati, due lati in vetro scorrevole
   const a = k.W / 2, D = k.D, H = 198;
@@ -1386,6 +1393,7 @@ const DETAILED = {
   tavolo: (c, k, M) => tavolo(k, M),
   cucina: (c, k, M, r, f) => cucina(c, k, M, f),
   lavabo: (c, k, M, r, f) => lavabo(c, k, M, f),
+  colonna_bagno: (c, k, M, r, f) => colonnaBagno(c, k, M, f),
   doccia: (c, k, M, r, f) => doccia(c, k, M, f),
   lavatrice: (c, k, M) => lavatrice(k, M),
   pilastro: (c, k, M, r, f) => pilastro(c, k, M, f),

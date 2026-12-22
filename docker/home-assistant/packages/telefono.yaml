@@ -1,0 +1,51 @@
+# Batteria dell'iPhone sempre recente.
+# iOS decide da solo quando mandare i dati e può lasciar passare ore. Se il dato ha più di 30 minuti lo chiediamo noi
+# con un comando dell'app che sul telefono non mostra nulla (request_location_update: posizione e batteria).
+# Non più spesso: ogni richiesta sveglia l'app e consuma batteria. Di notte non chiede.
+template:
+  - sensor:
+      # la dashboard usa questo: se il telefono non risponde da 3 ore diventa non disponibile, invece di mostrare un valore vecchio
+      - name: Telefono batteria
+        unique_id: telefono_batteria
+        unit_of_measurement: "%"
+        device_class: battery
+        state_class: measurement
+        availability: >
+          {% set b = states.sensor.iphone_di_niky_izzo_battery_level %}
+          {{ b is not none and b.state | is_number and now() - b.last_reported < timedelta(hours=3) }}
+        state: "{{ states('sensor.iphone_di_niky_izzo_battery_level') }}"
+
+automation:
+  - id: telefono_aggiorna_batteria
+    alias: Telefono - chiede la batteria se il dato è vecchio
+    mode: single
+    triggers:
+      - trigger: time_pattern
+        minutes: "/15"
+      # dopo un riavvio HA ripropone l'ultimo valore come se fosse nuovo: lo richiede subito
+      - trigger: homeassistant
+        event: start
+        id: avvio
+    conditions:
+      - condition: or
+        conditions:
+          - condition: trigger
+            id: avvio
+          - condition: and
+            conditions:
+              - condition: time
+                after: "07:00:00"
+                before: "00:30:00"
+              - condition: template
+                value_template: >
+                  {% set b = states.sensor.iphone_di_niky_izzo_battery_level %}
+                  {{ b is not none and now() - b.last_reported > timedelta(minutes=30) }}
+    actions:
+      - if:
+          - condition: trigger
+            id: avvio
+        then:
+          - delay: "00:01:00"
+      - action: notify.mobile_app_iphone_di_niky_izzo
+        data:
+          message: request_location_update
