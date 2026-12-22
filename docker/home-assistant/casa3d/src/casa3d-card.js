@@ -12,7 +12,10 @@
 //   textures: /local/casa3d/           # opzionale: pavimento.jpg / terrazzo.jpg (dalle foto); false = solo generate
 //   quality: high                      # high (default): ombre di contatto, bagliore delle luci; low: per tablet lenti
 //   weather: weather.forecast_casa     # opzionale, temperatura nell'intestazione
-//   tv: { soggiorno: media_player.xxx } # opzionale, schermo acceso quando la TV è accesa
+//   north: 0                           # verso dove guarda il lato ALTO della piantina, in gradi bussola (0 = nord, 90 = est)
+//                                      # serve per far entrare il sole vero (sun.sun) dal lato giusto
+//   tv: { soggiorno: media_player.xxx } # opzionale; tocco = accendi/spegni, tieni premuto = volume, app e sorgenti
+//   tv_apps: [Netflix, YouTube]        # opzionale: app in evidenza nel pannello della TV
 //   robot:                             # opzionale: il robot aspirapolvere dal vivo, nella posizione vera
 //     vacuum: vacuum.xxx
 //     map: camera.xxx_map              # attributi vacuum_position / charger_position (mm), integrazione Dreame
@@ -48,7 +51,28 @@ import { Kit } from './kit.js';
 import { furniture, furnitureMaterials } from './mobili.js';
 import { lampada, ghiaccioli } from './luci.js';
 
-const VERSION = '1.6.0';
+const VERSION = '1.7.0';
+
+// Cielo in base all'altezza vera del sole (gradi): intensità e colore del sole, cielo, riflessi.
+// Sotto -5° il sole lascia il posto alla luna; a -5° la luce diretta è spenta, così il cambio non si vede.
+const CIELO = [
+  // alt   sole  colore    cielo colore    amb   colore    riflessi
+  [-12, 0.3, 0x9fb6ff, 0.4, 0xb8c4e8, 0.2, 0xffffff, 0.08],
+  [-5, 0, 0x8fa4ff, 0.46, 0x7f92e0, 0.17, 0xd8dcff, 0.1],
+  [0, 0.55, 0xff7a3c, 0.5, 0xa9a2dc, 0.16, 0xffe2d0, 0.14],
+  [6, 1.35, 0xffa65c, 0.48, 0xd3cbe6, 0.15, 0xfff0e0, 0.18],
+  [18, 1.6, 0xffdfb4, 0.5, 0xdfe8ff, 0.16, 0xffffff, 0.22],
+  [35, 1.7, 0xfff4e2, 0.52, 0xe4ecff, 0.17, 0xffffff, 0.23],
+].map(([alt, ...v]) => ({ alt, v: v.map((x, i) => ([1, 3, 5].includes(i) ? new THREE.Color(x) : x)) }));
+function cielo(alt) {
+  const i = Math.max(1, CIELO.findIndex((k) => k.alt >= alt));
+  const [a, b] = alt >= CIELO.at(-1).alt ? [CIELO.at(-1), CIELO.at(-1)] : [CIELO[i - 1], CIELO[i]];
+  const t = a === b ? 0 : Math.min(1, Math.max(0, (alt - a.alt) / (b.alt - a.alt)));
+  return a.v.map((x, j) => (x.isColor ? x.clone().lerp(b.v[j], t) : x + (b.v[j] - x) * t));
+}
+// app proposte nel pannello della TV, se la TV le ha (oppure tv_apps nella config)
+const TV_APPS = ['Netflix', 'Prime Video', 'YouTube', 'Disney+', 'NOW', 'Jellyfin', 'RaiPlay', 'Canali TV'];
+
 function inPoly(x, y, poly) {
   let inside = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
@@ -152,6 +176,21 @@ const CSS = `
     pointer-events: none; opacity: 0; transition: opacity .25s; text-align: center; max-width: 80%;
   }
   .toast.su { opacity: 1; }
+  .lampop.tv { width: 268px; }
+  .lampop .riga { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .lampop .riga input[type=range] { margin: 0; flex: 1; min-width: 0; }
+  .lampop .riga button { flex: none; width: 38px; height: 38px; border: none; border-radius: 50%; cursor: pointer; color: #fff;
+    background: rgba(255,255,255,.12); display: grid; place-items: center; --mdc-icon-size: 20px; }
+  .lampop .riga.centro { justify-content: center; gap: 14px; }
+  .lampop .riga button.on { background: #6f9cf0; }
+  .lampop .app { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-bottom: 10px; }
+  .lampop .app button { border: none; border-radius: 12px; padding: 9px 6px; cursor: pointer; color: #fff; background: rgba(255,255,255,.1);
+    font: 500 13px/1.1 inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lampop .app button.on { background: #6f9cf0; color: #0d1420; }
+  .lampop select { width: 100%; padding: 9px 10px; border: none; border-radius: 12px; color: #fff; background: rgba(255,255,255,.1); font: inherit; }
+  .lampop select option { color: #111; }
+  .lampop.tv.spenta .riga, .lampop.tv.spenta .app, .lampop.tv.spenta select { opacity: .35; pointer-events: none; }
+  .lampop .det { display: block; margin: 10px auto 0; border: none; background: none; color: rgba(255,255,255,.6); cursor: pointer; font: inherit; }
   .lampop .azioni { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .lampop .azioni button { border: none; border-radius: 14px; padding: 10px 12px; cursor: pointer; color: #fff; background: rgba(255,255,255,.12); font: inherit; }
   .lampop {
@@ -734,11 +773,9 @@ class Casa3dCard extends HTMLElement {
     };
     this._bindPress(renderer.domElement, (ev) => {
       const r = pick(ev);
-      if (this._openL || !this._rpop?.hidden) { // primo tocco fuori: chiude il pannello
-        const open = this._openL || !(this._rpop?.hidden ?? true);
-        this._openLamp(null);
-        this._openRobot(false);
-        if (open) return;
+      if (this._openL || this._openT || !(this._rpop?.hidden ?? true)) { // primo tocco fuori: chiude il pannello
+        this._closePanels();
+        return;
       }
       if (r?.lamp) return this._toggleLamp(r.lamp);
       if (r?.smart) return this._tapSmart(r.smart);
@@ -746,8 +783,8 @@ class Casa3dCard extends HTMLElement {
       else if (r) this._toggle(r);
     }, (ev) => {
       const r = pick(ev);
-      if (r?.lamp) this._openLamp(r.lamp);
-      else if (r?.smart) this._moreInfo(r.smart.entity);
+      if (r?.lamp) { this._closePanels(); this._openLamp(r.lamp); }
+      else if (r?.smart) this._holdSmart(r.smart);
       else if (r === 'robot') this._moreInfo(this._config.robot.vacuum);
       else if (r) this._moreInfo(r.entity);
     });
@@ -974,12 +1011,12 @@ class Casa3dCard extends HTMLElement {
       this._card.appendChild(el);
       o.el = el;
       if (o.hit) o.hit.userData.smart = o;
-      this._bindPress(el.querySelector('.dot'), () => this._tapSmart(o), () => this._moreInfo(o.entity));
+      this._bindPress(el.querySelector('.dot'), () => this._tapSmart(o), () => this._holdSmart(o));
       this._smart.push(o);
     };
     for (const r of this._rooms) {
       const entity = cfg.tv?.[r.key], q = entity && (rectOf('mobile_tv', r) || rectOf('cassettiera_tv', r));
-      if (q) add({ name: 'TV', icon: 'mdi:television', entity, color: '#6f9cf0', hit: over(q, 150), pos: new THREE.Vector3((q[0] + q[2]) / 2, cm(120), (q[1] + q[3]) / 2) });
+      if (q) add({ name: 'TV', tv: true, icon: 'mdi:television', entity, color: '#6f9cf0', hit: over(q, 150), pos: new THREE.Vector3((q[0] + q[2]) / 2, cm(120), (q[1] + q[3]) / 2) });
     }
     if (cfg.tree && this._tree) {
       const p = this._tree.group.getWorldPosition(new THREE.Vector3());
@@ -1005,9 +1042,22 @@ class Casa3dCard extends HTMLElement {
       this._scene.add(k.g);
       add({ name: c.name || 'Telecamera', icon: 'mdi:cctv', entity: c.entity, camera: true, color: '#7fd6ff', pos: new THREE.Vector3(x, cm(y + 14), z) });
     }
+    if (this._smart.some((o) => o.tv)) this._buildTv();
     this._toastEl = document.createElement('div');
     this._toastEl.className = 'toast';
     this._card.appendChild(this._toastEl);
+  }
+
+  _closePanels() {
+    this._openLamp(null);
+    this._openTv(null);
+    this._openRobot(false);
+  }
+
+  _holdSmart(o) {
+    if (!o.tv) return this._moreInfo(o.entity);
+    this._closePanels();
+    this._openTv(o);
   }
 
   _toast(t) {
@@ -1052,6 +1102,64 @@ class Casa3dCard extends HTMLElement {
       o.el.style.setProperty('--c', o.color || lightColor(s?.attributes).getStyle());
       if (o.wait != null && s?.state !== o.wait) { o.wait = null; clearTimeout(o.waitT); o.el.classList.remove('wait'); }
     }
+  }
+
+  // ── pannello della TV: volume, riproduzione, app e sorgenti ──
+  _buildTv() {
+    const pop = document.createElement('div');
+    pop.className = 'lampop tv';
+    pop.hidden = true;
+    const ic = (n, a, t) => `<button data-a="${a}" aria-label="${t}"><ha-icon icon="mdi:${n}"></ha-icon></button>`;
+    pop.innerHTML = `<div class="top"><span class="tit"></span><button class="all"></button><button class="x" aria-label="Chiudi">×</button></div>
+      <div class="riga">${ic('volume-off', 'mute', 'Muto')}<input type="range" min="0" max="100" step="1" aria-label="Volume"><span class="vol"></span></div>
+      <div class="riga centro">${ic('skip-previous', 'media_previous_track', 'Precedente')}${ic('play', 'media_play', 'Riproduci')}${ic('pause', 'media_pause', 'Pausa')}${ic('skip-next', 'media_next_track', 'Successivo')}</div>
+      <div class="app"></div><select aria-label="Tutte le sorgenti"></select><button class="det">Dettagli</button>`;
+    pop.addEventListener('pointerdown', (e) => e.stopPropagation());
+    const call = (service, data = {}) => this._hass?.callService('media_player', service, { entity_id: this._openT.entity, ...data });
+    pop.querySelector('.x').addEventListener('click', () => this._openTv(null));
+    pop.querySelector('.all').addEventListener('click', () => this._tapSmart(this._openT));
+    pop.querySelector('.det').addEventListener('click', () => { const e = this._openT.entity; this._openTv(null); this._moreInfo(e); });
+    pop.querySelector('input').addEventListener('change', (e) => call('volume_set', { volume_level: +e.target.value / 100 }));
+    pop.querySelector('select').addEventListener('change', (e) => e.target.value && call('select_source', { source: e.target.value }));
+    pop.querySelector('.app').addEventListener('click', (e) => { const n = e.target.dataset?.s; if (n) { call('select_source', { source: n }); this._toast(`TV: apro ${n}`); } });
+    for (const b of pop.querySelectorAll('[data-a]')) b.addEventListener('click', () => {
+      if (b.dataset.a === 'mute') call('volume_mute', { is_volume_muted: !this._hass.states[this._openT.entity]?.attributes.is_volume_muted });
+      else call(b.dataset.a);
+    });
+    this._card.appendChild(pop);
+    this._tvpop = pop;
+  }
+
+  _openTv(o) {
+    if (!this._tvpop) return;
+    this._openT = o;
+    this._tvpop.hidden = !o;
+    if (o) this._fillTv();
+    this._dirty = true;
+  }
+
+  _fillTv() {
+    const p = this._tvpop, s = this._hass?.states[this._openT.entity], a = s?.attributes || {}, on = this._isOn(this._openT.entity);
+    p.classList.toggle('spenta', !on);
+    p.querySelector('.tit').textContent = on ? a.media_title || a.source || 'TV' : 'TV spenta';
+    const all = p.querySelector('.all');
+    all.textContent = on ? 'Spegni' : 'Accendi';
+    const v = Math.round((a.volume_level ?? 0) * 100), r = p.querySelector('input');
+    if (this.shadowRoot.activeElement !== r || !r.matches(':active')) r.value = v;
+    p.querySelector('.vol').textContent = a.volume_level != null ? `${v}%` : '';
+    p.querySelector('[data-a=mute]').classList.toggle('on', !!a.is_volume_muted);
+    const list = a.source_list || [], key = JSON.stringify(list);
+    if (key !== this._tvList) {
+      this._tvList = key;
+      p.querySelector('.app').replaceChildren(...(this._config.tv_apps || TV_APPS).filter((n) => list.includes(n)).map((n) => {
+        const b = document.createElement('button');
+        b.textContent = b.dataset.s = n;
+        return b;
+      }));
+      p.querySelector('select').replaceChildren(new Option('Tutte le sorgenti…', ''), ...list.map((n) => new Option(n, n)));
+    }
+    p.querySelector('select').value = list.includes(a.source) ? a.source : '';
+    for (const b of p.querySelectorAll('.app button')) b.classList.toggle('on', on && b.dataset.s === a.source);
   }
 
   _openRobot(open) {
@@ -1195,12 +1303,33 @@ class Casa3dCard extends HTMLElement {
   }
 
   // ── stato → scena ──
+  _applySky(s) {
+    const alt = s?.attributes?.elevation ?? (s?.state === 'above_horizon' ? 30 : -20);
+    const az = s?.attributes?.azimuth ?? 180;
+    const [k, col, hk, hcol, ak, acol, env] = cielo(alt);
+    this._sun.intensity = k;
+    this._sun.color.copy(col);
+    this._hemi.intensity = hk;
+    this._hemi.color.copy(hcol);
+    this._amb.intensity = ak;
+    this._amb.color.copy(acol);
+    this._scene.environmentIntensity = env;
+    const c = this._center;
+    if (alt > -5) {
+      // mai più basso di 11°: ombre lunghe al tramonto, ma la casa resta leggibile
+      const e = THREE.MathUtils.degToRad(Math.max(alt, 11));
+      const a = THREE.MathUtils.degToRad(az - (this._config.north ?? 0));
+      const R = 900;
+      this._sun.position.set(c.x + Math.sin(a) * Math.cos(e) * R, Math.sin(e) * R, c.z - Math.cos(a) * Math.cos(e) * R);
+    } else this._sun.position.set(c.x - 260, 700, c.z + 320); // luna
+  }
+
   _applyStates() {
     const st = this._hass.states;
     const tvs = this._config.tv || {};
     const sun = st['sun.sun']?.state;
     const sig = JSON.stringify([
-      sun,
+      sun, Math.round(st['sun.sun']?.attributes?.elevation), Math.round(st['sun.sun']?.attributes?.azimuth),
       this._rooms.map((r) => {
         const s = st[r.entity];
         return [s?.state, s?.attributes.brightness, s?.attributes.rgb_color, s?.attributes.color_temp_kelvin];
@@ -1213,18 +1342,13 @@ class Casa3dCard extends HTMLElement {
         const s = st[e];
         return [s?.state, s?.attributes.brightness, s?.attributes.rgb_color, s?.attributes.color_temp_kelvin];
       })),
-      this._smart.map((o) => { const x = st[o.entity]; return [x?.state, x?.attributes.brightness, x?.attributes.rgb_color, x?.attributes.color_temp_kelvin]; }),
+      this._smart.map((o) => { const x = st[o.entity]; return [x?.state, x?.attributes.brightness, x?.attributes.rgb_color, x?.attributes.color_temp_kelvin,
+        x?.attributes.volume_level, x?.attributes.is_volume_muted, x?.attributes.source, x?.attributes.media_title]; }),
     ]);
     if (sig === this._sig) return;
     this._sig = sig;
 
-    const day = sun === 'above_horizon';
-    this._scene.environmentIntensity = day ? 0.22 : 0.08;
-    this._hemi.intensity = day ? 0.5 : 0.4;
-    this._hemi.color.set(day ? 0xdfe8ff : 0xb8c4e8);
-    this._amb.intensity = day ? 0.16 : 0.2;
-    this._sun.intensity = day ? 1.6 : 0.3;
-    this._sun.color.set(day ? 0xfff1dd : 0x9fb6ff);
+    this._applySky(st['sun.sun']);
 
     let on = 0;
     for (const [i, r] of this._rooms.entries()) {
@@ -1258,6 +1382,7 @@ class Casa3dCard extends HTMLElement {
     this._applyRobot(st);
     this._applyLamps(st);
     this._applySmart(st);
+    if (this._openT) this._fillTv();
     const ice = st[this._config.terrace_lights];
     const iceOn = ice?.state === 'on', ik = iceOn ? (ice.attributes.brightness ?? 255) / 255 : 0, ic = lightColor(ice?.attributes);
     this._M.ice.emissive.copy(iceOn ? ic : new THREE.Color(0x000000));
@@ -1431,6 +1556,7 @@ class Casa3dCard extends HTMLElement {
       pop.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
     };
     if (this._openL) { v.copy(this._openL.group.position).setY(cm(230)).project(this._camera); place(this._pop); }
+    if (this._openT) { v.copy(this._openT.pos).project(this._camera); place(this._tvpop); }
     if (this._rpop && !this._rpop.hidden) { v.copy(this._robot.group.position).setY(cm(40)).project(this._camera); place(this._rpop); }
     const R = this._robot;
     if (R && R.el.style.display !== 'none') {

@@ -242,6 +242,55 @@ button_card_templates:
         - background-color: >
             [[[ return variables.alert ? 'rgba(228,86,73,0.22)' : 'rgba(115,115,115,0.25)'; ]]]
 
+  # ───────────── dischi del NAS (Scrutiny): rosso se uno non è a posto; tocco = Scrutiny ─────────────
+  dischi:
+    template: base
+    name: Dischi
+    icon: mdi:harddisk-plus
+    triggers_update:
+      - sensor.disco_sda_stato
+      - sensor.disco_sdb_stato
+      - sensor.disco_sdc_stato
+    variables:
+      state_on: "[[[ return false; ]]]"
+      bad: >
+        [[[ return ['sda','sdb','sdc'].filter(d => states[`sensor.disco_${d}_stato`]?.state !== 'OK'); ]]]
+    state_display: >
+      [[[
+        if (!states['sensor.disco_sda_stato']) return 'Scrutiny non collegato';
+        if (!variables.bad.length) return 'Tutti OK';
+        return variables.bad.map(d => `${d}: ${states['sensor.disco_' + d + '_stato'].state}`).join(' · ');
+      ]]]
+    tap_action:
+      action: url
+      url_path: http://192.168.0.36:8087
+    styles:
+      card:
+        - background-color: >
+            [[[ return variables.bad.length ? 'rgba(228,86,73,0.22)' : 'rgba(115,115,115,0.25)'; ]]]
+
+  # ───────────── backup: NAS (Restic) e Home Assistant, rosso se uno è in ritardo ─────────────
+  backup:
+    template: base
+    name: Backup
+    icon: mdi:backup-restore
+    triggers_update:
+      - binary_sensor.backup_nas_in_ritardo
+      - binary_sensor.backup_ha_in_ritardo
+    variables:
+      state_on: "[[[ return false; ]]]"
+      # 'off' = regolare; qualunque altro stato (in ritardo o non disponibile) si vede
+      bad: >
+        [[[ return [['NAS','nas'],['HA','ha']].filter(x => states[`binary_sensor.backup_${x[1]}_in_ritardo`]?.state !== 'off')
+              .map(x => `${x[0]} ${states[`binary_sensor.backup_${x[1]}_in_ritardo`]?.state === 'on' ? 'in ritardo' : 'n/d'}`); ]]]
+    state_display: "[[[ return variables.bad.length ? variables.bad.join(' · ') : 'Tutti regolari'; ]]]"
+    tap_action:
+      action: more-info
+    styles:
+      card:
+        - background-color: >
+            [[[ return variables.bad.length ? 'rgba(228,86,73,0.22)' : 'rgba(115,115,115,0.25)'; ]]]
+
   # ───────────── valore con unità (temperatura, carico) e soglia di allarme ─────────────
   metric:
     template: base
@@ -509,6 +558,8 @@ views:
         # tutta l'altezza dello schermo (meno l'intestazione, se c'è); sul telefono al massimo 1,5x la larghezza
         height: "min(calc(100vh - 4vw - var(--header-height, 0px)), 150vw)"
         weather: weather.forecast_casa
+        # orientamento: il lato alto della piantina guarda a sud (181°), il terrazzo a ovest (271°)
+        north: 181
         tv:
           soggiorno: media_player.lg_webos_tv_oled55a26la_2
         robot:
@@ -550,7 +601,7 @@ views:
         terrace_lights: light.h70d1
         # telecamera EZVIZ del terrazzo (Generic Camera, video locale RTSP): tocco = video dal vivo
         cameras:
-          - {name: Terrazzo, entity: camera.terrazzo_192_168_0_25, pos: [516, 218], height: 235, to: [700, 300]}
+          - {name: Terrazzo, entity: camera.terrazzo, pos: [516, 218], height: 235, to: [700, 300]}
         scenes:
           - {name: Buongiorno, icon: mdi:weather-sunny, entity: script.jarvis_buongiorno}
           - {name: Cena, icon: mdi:silverware-fork-knife, entity: script.scena_cena}
@@ -566,6 +617,18 @@ views:
             template: media
             entity: media_player.lg_webos_tv_oled55a26la_2
             icon: mdi:television
+          # terrazzo dal vivo (substream leggero); tocco = a tutto schermo
+          - type: picture-entity
+            entity: camera.terrazzo
+            camera_view: live
+            show_name: false
+            show_state: false
+            aspect_ratio: "16:9"
+            tap_action:
+              action: more-info
+            card_mod:
+              style: |
+                ha-card { border-radius: 18px; overflow: hidden; border: none; background: rgba(115,115,115,0.25); }
           - type: grid
             columns: 2
             square: false
@@ -580,27 +643,11 @@ views:
                 name: Robot
                 icon: mdi:robot-vacuum
               - type: custom:button-card
-                template: scenario
-                entity: script.jarvis_buongiorno
-                name: Buongiorno
-                icon: mdi:weather-sunny
+                template: dischi
+                entity: sensor.disco_sdb_stato
               - type: custom:button-card
-                template: scenario
-                entity: script.jarvis_buonanotte
-                name: Notte
-                icon: mdi:weather-night
-              - type: custom:button-card
-                template: scenario
-                entity: script.jarvis_serata_film
-                name: Film
-                icon: mdi:movie-open
-              - type: custom:button-card
-                template: scenario
-                entity: script.jarvis_esco
-                name: Esco
-                icon: mdi:door-open
-                confirmation:
-                  text: Avvio lo scenario "Esco"?
+                template: backup
+                entity: binary_sensor.backup_nas_in_ritardo
           - type: custom:button-card
             template: footer
             name: >
@@ -973,31 +1020,8 @@ views:
             icon: mdi:harddisk
             variables: {warn: 90, warn_label: Quasi pieno}
           - type: custom:button-card
-            template: base
+            template: dischi
             entity: sensor.disco_sdb_stato
-            name: Dischi
-            icon: mdi:harddisk-plus
-            triggers_update:
-              - sensor.disco_sda_stato
-              - sensor.disco_sdb_stato
-              - sensor.disco_sdc_stato
-            variables:
-              state_on: "[[[ return false; ]]]"
-              bad: >
-                [[[ return ['sda','sdb','sdc'].filter(d => states[`sensor.disco_${d}_stato`]?.state !== 'OK'); ]]]
-            state_display: >
-              [[[
-                if (!states['sensor.disco_sda_stato']) return 'Scrutiny non collegato';
-                if (!variables.bad.length) return 'Tutti OK';
-                return variables.bad.map(d => `${d}: ${states['sensor.disco_' + d + '_stato'].state}`).join(' · ');
-              ]]]
-            tap_action:
-              action: url
-              url_path: http://192.168.0.36:8087
-            styles:
-              card:
-                - background-color: >
-                    [[[ return variables.bad.length ? 'rgba(228,86,73,0.22)' : 'rgba(115,115,115,0.25)'; ]]]
 
       # ───── Rete e media: Pi-hole + Jellyfin (integrazioni ufficiali) ─────
       - type: grid

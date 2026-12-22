@@ -18,10 +18,11 @@
     import '../www/casa3d-card.js';
     const ents = ['light.soggiorno_soggiorno', 'light.camera_da_letto_camera_da_letto', 'light.corridoio_corridoio',
                   'light.bagno_bagno', 'light.ingresso_ingresso'];
+    const Q = new URLSearchParams(location.search); // ?alt=6&az=230 = sole finto
     const states = {
-      'sun.sun': { state: new URLSearchParams(location.search).get('sun') || 'below_horizon', attributes: {} },
+      'sun.sun': { state: new URLSearchParams(location.search).get('sun') || 'below_horizon', attributes: Q.has('alt') ? { elevation: +Q.get('alt'), azimuth: +(Q.get('az') || 180) } : {} },
       'weather.forecast_casa': { state: 'cloudy', attributes: { temperature: 7.5 } },
-      'media_player.tv': { state: 'on', attributes: {} },
+      'media_player.tv': { state: 'on', attributes: { volume_level: 0.18, is_volume_muted: false, source: 'Netflix', source_list: ['Canali TV', 'Disney+', 'HDMI 3', 'Jellyfin', 'NOW', 'Netflix', 'Prime Video', 'RaiPlay', 'YouTube', 'Twitch'] } },
       'light.soggiorno_soggiorno': { state: 'on', attributes: { brightness: 200, rgb_color: [255, 170, 90] } },
       'light.camera_da_letto_camera_da_letto': { state: 'on', attributes: { brightness: 120, rgb_color: [120, 80, 255] } },
       'light.corridoio_corridoio': { state: 'off', attributes: {} },
