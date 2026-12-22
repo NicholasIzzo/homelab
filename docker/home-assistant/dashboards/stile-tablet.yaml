@@ -514,6 +514,32 @@ views:
         robot:
           vacuum: vacuum.cristofferson
           map: camera.cristofferson_map
+        # lampadari veri: tocco = pannello con le lampadine, una per una
+        # (soggiorno: lampadine 4-6 sopra il tavolo, 1-3 tra TV e divano — verificato da Nicholas)
+        lamps:
+          - name: Ingresso
+            room: ingresso
+            entities: [light.ingresso_luce_ingresso_1, light.ingresso_luce_ingresso_2, light.ingresso_luce_ingresso_3]
+          - name: Corridoio
+            room: corridoio
+            entities: [light.corridoio_luce_corridoio_1, light.corridoio_luce_corridoio_2, light.corridoio_luce_corridoio_3]
+          - name: Bagno
+            room: bagno
+            entities: [light.bagno_luce_bagno_1, light.bagno_luce_bagno_2, light.bagno_luce_bagno_3]
+          - name: Camera
+            room: camera
+            at: center
+            entities: [light.camera_da_letto_luce_letto_1, light.camera_da_letto_luce_letto_2, light.camera_da_letto_luce_letto_3]
+          - name: Sopra il tavolo
+            room: soggiorno
+            at: [tavolo]
+            entities: [light.soggiorno_luce_lampadario_4, light.soggiorno_luce_lampadario_5, light.soggiorno_luce_lampadario_6]
+          - name: Tra TV e divano
+            room: soggiorno
+            at: [mobile_tv, divano_l]
+            entities: [light.soggiorno_luce_lampadario_1, light.soggiorno_luce_lampadario_2, light.soggiorno_luce_lampadario_3]
+        # luci dell'albero di Natale (presa non ancora in HA: finché manca l'albero resta acceso)
+        tree: switch.ghirlanda_sala_presa_1
         scenes:
           - {name: Buongiorno, icon: mdi:weather-sunny, entity: script.jarvis_buongiorno}
           - {name: Cena, icon: mdi:silverware-fork-knife, entity: script.scena_cena}

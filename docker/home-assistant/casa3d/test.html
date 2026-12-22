@@ -27,6 +27,26 @@
       'light.corridoio_corridoio': { state: 'off', attributes: {} },
       'light.bagno_bagno': { state: 'off', attributes: {} },
       'light.ingresso_ingresso': { state: 'on', attributes: { brightness: 255, color_temp_kelvin: 4000 } },
+      // lampadine finte (stessi nomi di HA)
+      'light.ingresso_luce_ingresso_1': { state: 'on', attributes: { brightness: 200, color_temp_kelvin: 2700 } },
+      'light.ingresso_luce_ingresso_2': { state: 'on', attributes: { brightness: 200, color_temp_kelvin: 2700 } },
+      'light.ingresso_luce_ingresso_3': { state: 'on', attributes: { brightness: 200, color_temp_kelvin: 2700 } },
+      'light.corridoio_luce_corridoio_1': { state: 'off', attributes: { brightness: 200, color_temp_kelvin: 2700 } },
+      'light.corridoio_luce_corridoio_2': { state: 'off', attributes: { brightness: 200, color_temp_kelvin: 2700 } },
+      'light.corridoio_luce_corridoio_3': { state: 'off', attributes: { brightness: 200, color_temp_kelvin: 2700 } },
+      'light.bagno_luce_bagno_1': { state: 'off', attributes: { brightness: 200, color_temp_kelvin: 2700 } },
+      'light.bagno_luce_bagno_2': { state: 'off', attributes: { brightness: 200, color_temp_kelvin: 2700 } },
+      'light.bagno_luce_bagno_3': { state: 'off', attributes: { brightness: 200, color_temp_kelvin: 2700 } },
+      'light.camera_da_letto_luce_letto_1': { state: 'off', attributes: { brightness: 200, color_temp_kelvin: 2700 } },
+      'light.camera_da_letto_luce_letto_2': { state: 'off', attributes: { brightness: 200, color_temp_kelvin: 2700 } },
+      'light.camera_da_letto_luce_letto_3': { state: 'off', attributes: { brightness: 200, color_temp_kelvin: 2700 } },
+      'light.soggiorno_luce_lampadario_1': { state: 'on', attributes: { brightness: 200, color_temp_kelvin: 2700 } },
+      'light.soggiorno_luce_lampadario_2': { state: 'on', attributes: { brightness: 200, color_temp_kelvin: 2700 } },
+      'light.soggiorno_luce_lampadario_3': { state: 'on', attributes: { brightness: 200, color_temp_kelvin: 2700 } },
+      'light.soggiorno_luce_lampadario_4': { state: 'on', attributes: { brightness: 200, color_temp_kelvin: 2700 } },
+      'light.soggiorno_luce_lampadario_5': { state: 'on', attributes: { brightness: 200, color_temp_kelvin: 2700 } },
+      'light.soggiorno_luce_lampadario_6': { state: 'on', attributes: { brightness: 200, color_temp_kelvin: 2700 } },
+      'switch.ghirlanda': { state: 'on', attributes: {} },
       // robot finto: base in ingresso (coordinate vere del Dreame, mm)
       'vacuum.cristofferson': { state: 'docked', attributes: { battery_level: 100 } },
       'camera.cristofferson_map': { state: 'idle', attributes: { vacuum_position: { x: 13, y: 458, a: 270 }, charger_position: { x: 13, y: 458, a: 270 } } },
@@ -38,13 +58,21 @@
     const push = () => (card.hass = { states: structuredClone(states), callService: (d, s, data) => {
       console.log('servizio', d, s, data.entity_id);
       const e = states[data.entity_id];
-      if (!e || !data.entity_id.startsWith('light.')) return;
+      const ids = [].concat(data.entity_id);
+      if (ids.length > 1 || s === 'turn_on' || s === 'turn_off') {
+        for (const id of ids) { const x = states[id]; if (!x) continue; x.state = s === 'turn_off' ? 'off' : 'on';
+          if (data.brightness_pct) x.attributes.brightness = Math.round(data.brightness_pct * 2.55); }
+        return push();
+      }
+      if (!e || !(data.entity_id.startsWith('light.') || data.entity_id.startsWith('switch.'))) return;
       e.state = e.state === 'on' ? 'off' : 'on';
       if (e.state === 'on' && !e.attributes.brightness) e.attributes = { brightness: 230, rgb_color: [255, 200, 140] };
       push();
     } });
     card.setConfig({ height: '80vh', geometry: '../www/casa3d.json', textures: '../privato/www/', weather: 'weather.forecast_casa', tv: { soggiorno: 'media_player.tv' },
       robot: { vacuum: 'vacuum.cristofferson', map: 'camera.cristofferson_map' },
+      lamps: [{"name": "Ingresso", "room": "ingresso", "entities": ["light.ingresso_luce_ingresso_1", "light.ingresso_luce_ingresso_2", "light.ingresso_luce_ingresso_3"]}, {"name": "Corridoio", "room": "corridoio", "entities": ["light.corridoio_luce_corridoio_1", "light.corridoio_luce_corridoio_2", "light.corridoio_luce_corridoio_3"]}, {"name": "Bagno", "room": "bagno", "entities": ["light.bagno_luce_bagno_1", "light.bagno_luce_bagno_2", "light.bagno_luce_bagno_3"]}, {"name": "Camera", "room": "camera", "at": "center", "entities": ["light.camera_da_letto_luce_letto_1", "light.camera_da_letto_luce_letto_2", "light.camera_da_letto_luce_letto_3"]}, {"name": "Sopra il tavolo", "room": "soggiorno", "at": ["tavolo"], "entities": ["light.soggiorno_luce_lampadario_4", "light.soggiorno_luce_lampadario_5", "light.soggiorno_luce_lampadario_6"]}, {"name": "Tra TV e divano", "room": "soggiorno", "at": ["mobile_tv", "divano_l"], "entities": ["light.soggiorno_luce_lampadario_1", "light.soggiorno_luce_lampadario_2", "light.soggiorno_luce_lampadario_3"]}],
+      tree: 'switch.ghirlanda',
       scenes: [
         { name: 'Buongiorno', icon: 'mdi:weather-sunny', entity: 'script.jarvis_buongiorno' },
         { name: 'Cena', icon: 'mdi:silverware-fork-knife', entity: 'script.scena_cena' },
