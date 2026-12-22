@@ -229,7 +229,7 @@ button_card_templates:
         - background: >
             [[[
               if (variables.artwork)
-                return `linear-gradient(90deg, rgba(18,20,22,0.92) 30%, rgba(18,20,22,0.35) 100%), center / cover no-repeat url("${variables.artwork}")`;
+                return `linear-gradient(90deg, rgba(22,17,13,0.92) 30%, rgba(22,17,13,0.35) 100%), center / cover no-repeat url("${variables.artwork}")`;
               return variables.glow ? `linear-gradient(155deg, rgba(${variables.accent},0.27) 0%, rgba(${variables.accent},0.08) 100%)` : 'rgba(255,255,255,0.055)';
             ]]]
 
@@ -346,7 +346,7 @@ button_card_templates:
       card:
         - height: 46px
         - border-radius: 23px
-        - padding: 0 16px
+        - padding: 0 7px
         - border: 1px solid rgba(255,255,255,0.09)
         - box-shadow: inset 0 1px 0 rgba(255,255,255,0.06)
         - background: rgba(255,255,255,0.055)
@@ -356,7 +356,9 @@ button_card_templates:
         - font-size: 14px
         - font-weight: 500
         - white-space: nowrap
-        - overflow: visible
+        - overflow: hidden
+        - text-overflow: ellipsis
+        - max-width: 100%
       custom_fields:
         notify:
           - display: "[[[ return variables.notify ? 'block' : 'none'; ]]]"
@@ -430,7 +432,7 @@ button_card_templates:
         - backdrop-filter: blur(6px)
         - color: '#eef1f3'
         - border: "[[[ return `1px solid ${entity?.state === 'on' ? 'rgba(255,183,77,0.6)' : 'rgba(255,255,255,0.12)'}`; ]]]"
-        - background: "[[[ return entity?.state === 'on' ? 'rgba(74,54,26,0.92)' : 'rgba(24,28,31,0.85)'; ]]]"
+        - background: "[[[ return entity?.state === 'on' ? 'rgba(74,54,26,0.92)' : 'rgba(30,25,21,0.85)'; ]]]"
       img_cell:
         - width: 24px
         - height: 24px
@@ -506,13 +508,36 @@ button_card_templates:
       p b { font-weight: 700; color: #eef1f3; }
       p.g { font-size: 22px; color: #eef1f3; }
 
+  # ───────────── consiglio del meteo in una frase (packages/meteo.yaml); vuoto = non si vede ─────────────
+  consiglio:
+    show_icon: false
+    show_state: false
+    tap_action:
+      action: more-info
+      entity: weather.forecast_casa
+    name: >
+      [[[ const t = entity?.state; return !t || ['unknown','unavailable'].includes(t) ? '' : t; ]]]
+    styles:
+      card:
+        - background: none
+        - border-width: 0
+        - box-shadow: none
+        - padding: 0 4px 6px
+        - display: "[[[ return !entity || ['unknown','unavailable',''].includes(entity.state) ? 'none' : 'block'; ]]]"
+      name:
+        - justify-self: start
+        - text-align: left
+        - white-space: normal
+        - font: italic 400 18px/1.45 Georgia, 'Times New Roman', serif
+        - color: '#f0e2cf'
+
 views:
   # ───── Casa 3D: vista principale (card casa3d, sorgente in casa3d/, geometria da tools/piantina.py) ─────
   - title: Casa
     path: casa
     icon: mdi:home-variant
     type: custom:grid-layout
-    background: "radial-gradient(ellipse at top left, #2b3133 0%, #161a1c 60%, #0f1112 100%) fixed"
+    background: "radial-gradient(ellipse 90% 80% at 50% 38%, #2a2019 0%, #181310 52%, #0d0b0a 100%) fixed"
     layout:
       margin: 0
       padding: 2vw
@@ -553,6 +578,9 @@ views:
             card_mod:
               style: |
                 ha-card { background: none; box-shadow: none; border: none; }
+          - type: custom:button-card
+            template: consiglio
+            entity: sensor.consiglio_meteo
           - type: custom:button-card
             template: greeting
 
@@ -607,11 +635,11 @@ views:
         cameras:
           - {name: Terrazzo, entity: camera.terrazzo, pos: [516, 218], height: 235, to: [700, 300]}
         scenes:
-          - {name: Buongiorno, icon: mdi:weather-sunny, entity: script.jarvis_buongiorno}
-          - {name: Cena, icon: mdi:silverware-fork-knife, entity: script.scena_cena}
-          - {name: Film, icon: mdi:movie-open, entity: script.jarvis_serata_film}
-          - {name: Notte, icon: mdi:weather-night, entity: script.jarvis_buonanotte}
-          - {name: Esco, icon: mdi:exit-run, entity: script.jarvis_esco, confirm: true}
+          - {name: Buongiorno, icon: mdi:weather-sunny, entity: script.jarvis_buongiorno, color: "#ffe0a3"}
+          - {name: Cena, icon: mdi:silverware-fork-knife, entity: script.scena_cena, color: "#ffab5e"}
+          - {name: Film, icon: mdi:movie-open, entity: script.jarvis_serata_film, color: "#b48cf2"}
+          - {name: Notte, icon: mdi:weather-night, entity: script.jarvis_buonanotte, color: "#6f86e8"}
+          - {name: Esco, icon: mdi:exit-run, entity: script.jarvis_esco, color: "#a9a29b", confirm: true}
 
       - type: vertical-stack
         view_layout:
@@ -664,7 +692,7 @@ views:
     path: tablet
     icon: mdi:tablet
     type: custom:grid-layout
-    background: "radial-gradient(ellipse at top left, #2b3133 0%, #161a1c 60%, #0f1112 100%) fixed"
+    background: "radial-gradient(ellipse 90% 80% at 50% 38%, #2a2019 0%, #181310 52%, #0d0b0a 100%) fixed"
     layout:
       margin: 0
       padding: 2vw
@@ -726,6 +754,9 @@ views:
             card_mod:
               style: |
                 ha-card { background: none; box-shadow: none; border: none; }
+          - type: custom:button-card
+            template: consiglio
+            entity: sensor.consiglio_meteo
           - type: custom:button-card
             template: greeting
 
@@ -1151,7 +1182,8 @@ views:
             name: >
               [[[
                 const t = new Date(entity?.state);
-                const when = isNaN(t) ? 'mai' : t.toLocaleString('it-IT', {weekday: 'short', hour: '2-digit', minute: '2-digit'});
+                const when = isNaN(t) ? 'mai' : (t.toDateString() === new Date().toDateString() ? t.toLocaleTimeString('it-IT', {hour: '2-digit', minute: '2-digit'})
+                           : t.toLocaleDateString('it-IT', {day: 'numeric', month: 'numeric'}));
                 return `<ha-icon icon="mdi:cloud-check-outline" style="width:18px;margin:-3px 6px 0 0"></ha-icon>Backup · ${when}`;
               ]]]
             variables:

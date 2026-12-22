@@ -11,7 +11,9 @@
 //   geometry: /local/casa3d.json       # opzionale
 //   textures: /local/casa3d/           # opzionale: pavimento.jpg / terrazzo.jpg (dalle foto); false = solo generate
 //   quality: high                      # high (default): ombre di contatto, bagliore delle luci; low: per tablet lenti
-//   weather: weather.forecast_casa     # opzionale, temperatura nell'intestazione
+//   weather: weather.forecast_casa     # opzionale: temperatura nell'intestazione, pioggia e neve intorno alla casa,
+//                                      # luce più bassa col brutto tempo (è la condizione prevista, non un sensore)
+//   weather_effects: true              # false = niente pioggia e neve
 //   north: 0                           # verso dove guarda il lato ALTO della piantina, in gradi bussola (0 = nord, 90 = est)
 //                                      # serve per far entrare il sole vero (sun.sun) dal lato giusto
 //   tv: { soggiorno: media_player.xxx } # opzionale; tocco = accendi/spegni, tieni premuto = volume, app e sorgenti
@@ -24,15 +26,15 @@
 //       # at: mobili della stanza (media dei centri) | center (centro stanza) | omesso = etichetta stanza
 //       # style: cupola (default) | onde | foglia | globo | sospensione — modelli in src/luci.js
 //       # height: altezza in cm (default a filo del soffitto; sospensione 165)
-//   (tocco = accendi/spegni; tieni premuto = pannello con le lampadine, una per una)
+//   (tocco = accendi/spegni; tieni premuto = pannello con luminosità, tavolozza e lampadine)
 //   objects:                           # opzionale: altri dispositivi, ognuno col suo pulsante e il suo mobile toccabile
 //     - { name: Lavatrice, icon: mdi:washing-machine, entity: switch.xxx, kind: lavatrice }   # oppure pos: [x, z]
 //   cameras:                           # opzionale: telecamere; tocco = video dal vivo
 //     - { name: Terrazzo, entity: camera.xxx, pos: [516, 218], height: 235, to: [700, 300] }
 //   tree: switch.xxx                   # opzionale: toccando l'albero accendi/spegni le sue luci vere
-//   terrace_lights: light.xxx          # opzionale: tenda di luci sulla ringhiera del terrazzo (tocco = accendi/spegni)
+//   terrace_lights: light.xxx          # opzionale: luci sulla ringhiera del terrazzo (tocco = accendi/spegni, tieni premuto = colori)
 //   scenes:                            # opzionale: barra delle scene in basso
-//     - { name: Cena, icon: mdi:silverware-fork-knife, entity: script.scena_cena }
+//     - { name: Cena, icon: mdi:silverware-fork-knife, entity: script.scena_cena, color: '#ffab5e' }   # color: pallino
 //     - { name: Esco, icon: mdi:exit-run, entity: script.jarvis_esco, confirm: true }
 //
 // Build: cd casa3d && npm ci && npm run build  ->  www/casa3d-card.js
@@ -50,8 +52,9 @@ import { MMU, setMMU, setRound, cm, tileTex, SURF, worldUV, ginghamTex, std, box
 import { Kit } from './kit.js';
 import { furniture, furnitureMaterials } from './mobili.js';
 import { lampada, ghiaccioli } from './luci.js';
+import { Meteo, METEO } from './meteo.js';
 
-const VERSION = '1.8.0';
+const VERSION = '1.9.0';
 
 // Cielo in base all'altezza vera del sole (gradi): intensità e colore del sole, cielo, riflessi.
 // Sotto -5° il sole lascia il posto alla luna; a -5° la luce diretta è spenta, così il cambio non si vede.
@@ -72,6 +75,14 @@ function cielo(alt) {
 }
 // app proposte nel pannello della TV, se la TV le ha (oppure tv_apps nella config)
 const TV_APPS = ['Netflix', 'Prime Video', 'YouTube', 'Disney+', 'NOW', 'Jellyfin', 'RaiPlay', 'Canali TV'];
+
+// tavolozza del pannello luci: bianchi (kelvin) e colori
+const BIANCHI = [2500, 3000, 3700, 4700, 6500];
+const COLORI = [[255, 138, 40], [255, 70, 50], [255, 80, 160], [165, 80, 255], [70, 110, 255], [40, 200, 255], [50, 225, 140]];
+const NOMI_COLORI = ['Arancio', 'Rosso', 'Rosa', 'Viola', 'Blu', 'Azzurro', 'Verde'];
+// testo scuro sui colori chiari, bianco su quelli scuri
+const testoSu = (c) => (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b > 0.27 ? '#1b1409' : '#fff');
+const tinta = ([r, g, b]) => new THREE.Color(r / 255, g / 255, b / 255).getHSL({ h: 0, s: 0, l: 0 }, THREE.LinearSRGBColorSpace);
 
 function inPoly(x, y, poly) {
   let inside = false;
@@ -114,18 +125,19 @@ const CSS = `
     display: block;
     position: relative; overflow: hidden; height: var(--casa3d-h, 70vh); min-height: 320px;
     border: none; border-radius: 24px; box-shadow: none;
-    background: radial-gradient(ellipse 49% 44% at 50% 52%, rgba(150,180,200,.09) 0%, rgba(150,180,200,0) 100%);
+    background: radial-gradient(ellipse 49% 44% at 50% 52%, rgba(255,190,130,.075) 0%, rgba(255,190,130,0) 100%);
   }
   canvas { display: block; width: 100%; height: 100%; touch-action: none; outline: none; }
+  canvas.meteo { position: absolute; inset: 0; pointer-events: none; }
   .hud { position: absolute; top: 18px; left: 22px; pointer-events: none; color: #fff; }
   .hud .t { font-size: 22px; font-weight: 600; letter-spacing: .3px; }
   .hud .s { margin-top: 2px; font-size: 14px; color: rgba(255,255,255,.6); }
   .btns { position: absolute; top: 14px; right: 14px; display: flex; gap: 8px; }
   .btns button {
     width: 42px; height: 42px; border-radius: 50%; border: none; cursor: pointer; display: grid; place-items: center;
-    background: rgba(18,22,24,.62); color: rgba(255,255,255,.85); backdrop-filter: blur(8px);
+    background: rgba(24,20,17,.62); color: rgba(255,255,255,.85); backdrop-filter: blur(8px);
   }
-  .btns button:hover { background: rgba(40,46,50,.8); }
+  .btns button:hover { background: rgba(58,48,40,.8); }
   .hs {
     position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 6px;
     pointer-events: none; will-change: transform; --c: rgb(255,183,77);
@@ -133,7 +145,7 @@ const CSS = `
   .hs .dot {
     pointer-events: auto; cursor: pointer; width: 42px; height: 42px; border-radius: 50%;
     display: grid; place-items: center; color: rgba(255,255,255,.82);
-    background: rgba(16,20,22,.66); backdrop-filter: blur(6px);
+    background: rgba(22,18,15,.66); backdrop-filter: blur(6px);
     border: 1.5px solid rgba(255,255,255,.26); box-shadow: 0 2px 10px rgba(0,0,0,.35);
     transition: background .3s, box-shadow .3s, border-color .3s, transform .15s;
     -webkit-tap-highlight-color: transparent; user-select: none;
@@ -141,13 +153,13 @@ const CSS = `
   .hs .dot:active { transform: scale(.92); }
   .hs.on .dot {
     color: #fff; border-color: var(--c);
-    background: color-mix(in srgb, var(--c) 38%, rgba(16,20,22,.7));
+    background: color-mix(in srgb, var(--c) 38%, rgba(22,18,15,.7));
     box-shadow: 0 0 22px 4px color-mix(in srgb, var(--c) 70%, transparent), 0 0 0 7px color-mix(in srgb, var(--c) 22%, transparent);
   }
   .hs.na .dot { opacity: .45; }
   .hs .lab {
     font-size: 12px; line-height: 1; padding: 4px 9px; border-radius: 10px; white-space: nowrap;
-    background: rgba(16,20,22,.86); color: #fff;
+    background: rgba(22,18,15,.86); color: #fff;
     opacity: 0; transform: translateY(-4px); transition: opacity .2s, transform .2s;
   }
   .hs .lab span { opacity: .7; margin-left: 5px; }
@@ -157,7 +169,7 @@ const CSS = `
   @media (hover: hover) { .hs:hover { z-index: 2; } .hs:hover .lab { opacity: 1; transform: none; } }
   .scenes {
     position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 4px;
-    padding: 5px; border-radius: 24px; background: rgba(18,22,24,.62); backdrop-filter: blur(10px);
+    padding: 5px; border-radius: 24px; background: rgba(24,20,17,.62); backdrop-filter: blur(10px);
     max-width: calc(100% - 28px); overflow-x: auto; scrollbar-width: none;
   }
   .scenes button {
@@ -169,15 +181,19 @@ const CSS = `
   .scenes button.armed { background: rgba(255,167,38,.38); color: #fff; }
   .scenes button.done { background: rgba(79,195,247,.38); color: #fff; }
   .scenes ha-icon { --mdc-icon-size: 20px; }
+  .scenes button.colore { padding-left: 7px; }
+  .scenes .palla { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; color: rgba(20,14,8,.82);
+    background: radial-gradient(circle at 34% 28%, color-mix(in srgb, var(--s) 55%, #fff), var(--s) 68%); box-shadow: 0 0 12px -3px var(--s); }
+  .scenes .palla ha-icon { --mdc-icon-size: 17px; }
   .hs.robot .dot { width: 36px; height: 36px; border-color: rgba(255,255,255,.4); box-shadow: none; }
-  .hs.robot.attivo .dot { border-color: var(--c); color: #fff; background: color-mix(in srgb, var(--c) 42%, rgba(16,20,22,.75)); box-shadow: 0 0 16px 2px color-mix(in srgb, var(--c) 60%, transparent); }
+  .hs.robot.attivo .dot { border-color: var(--c); color: #fff; background: color-mix(in srgb, var(--c) 42%, rgba(22,18,15,.75)); box-shadow: 0 0 16px 2px color-mix(in srgb, var(--c) 60%, transparent); }
   .hs.mini .dot { width: 32px; height: 32px; border: 1.5px solid rgba(255,255,255,.32); box-shadow: none; --mdc-icon-size: 18px; }
   .hs.mini.on .dot { border-color: var(--c); box-shadow: 0 0 14px 2px color-mix(in srgb, var(--c) 60%, transparent); }
   .hs.mini.wait .dot { animation: attesa 1s ease-in-out infinite alternate; }
   @keyframes attesa { to { border-color: #fff; box-shadow: 0 0 16px 3px rgba(255,255,255,.45); } }
   .toast {
     position: absolute; left: 50%; bottom: 74px; transform: translateX(-50%); z-index: 4; padding: 9px 16px; border-radius: 18px;
-    background: rgba(18,22,24,.88); color: #fff; font: 500 14px/1.3 var(--paper-font-body1_-_font-family, inherit);
+    background: rgba(24,20,17,.88); color: #fff; font: 500 14px/1.3 var(--paper-font-body1_-_font-family, inherit);
     pointer-events: none; opacity: 0; transition: opacity .25s; text-align: center; max-width: 80%;
   }
   .toast.su { opacity: 1; }
@@ -200,7 +216,7 @@ const CSS = `
   .lampop .azioni button { border: none; border-radius: 14px; padding: 10px 12px; cursor: pointer; color: #fff; background: rgba(255,255,255,.12); font: inherit; }
   .lampop {
     position: absolute; left: 0; top: 0; z-index: 3; min-width: 210px; padding: 12px 14px 14px;
-    border-radius: 18px; background: rgba(18,22,24,.84); backdrop-filter: blur(12px); color: #fff;
+    border-radius: 18px; background: rgba(24,20,17,.84); backdrop-filter: blur(12px); color: #fff;
     box-shadow: 0 10px 30px rgba(0,0,0,.45); font: 14px/1.3 var(--paper-font-body1_-_font-family, inherit);
   }
   .lampop[hidden] { display: none; }
@@ -209,12 +225,27 @@ const CSS = `
   .lampop .x { border: none; background: none; color: rgba(255,255,255,.6); font-size: 20px; cursor: pointer; padding: 0 2px; }
   .lampop .all { border: none; border-radius: 14px; padding: 6px 12px; cursor: pointer; color: #fff;
     background: rgba(255,255,255,.12); font: inherit; }
-  .lampop .all.on { background: var(--c); color: #111; }
+  .lampop .all.on { background: var(--c); color: var(--t, #111); }
   .lampop input[type=range] { width: 100%; margin: 4px 0 12px; accent-color: var(--c); }
+  .lampop .lum { position: relative; margin-bottom: 12px; }
+  .lampop .lum input[type=range] { -webkit-appearance: none; appearance: none; display: block; height: 40px; margin: 0; border-radius: 13px; cursor: pointer;
+    overflow: hidden; outline-offset: 2px; background: linear-gradient(90deg, var(--c) var(--v, 50%), rgba(255,255,255,.1) var(--v, 50%)); transition: opacity .3s; }
+  .lampop .lum input::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 40px; background: transparent; border: none; }
+  .lampop .lum input::-moz-range-thumb { width: 22px; height: 40px; background: transparent; border: none; }
+  .lampop .lum span { position: absolute; left: 13px; top: 0; line-height: 40px; font-weight: 600; pointer-events: none; color: var(--t, #1b1409); }
+  .lampop.spenta .lum input { opacity: .45; } .lampop.spenta .lum span { color: #fff; }
+  .lampop.luce { width: 262px; box-sizing: border-box; }
+  .lampop .tav { display: flex; justify-content: space-between; margin-bottom: 9px; }
+  .lampop .tav button { width: 28px; height: 28px; padding: 0; border: none; border-radius: 50%; cursor: pointer; background: var(--s);
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.16); transition: transform .15s, box-shadow .2s; -webkit-tap-highlight-color: transparent; }
+  .lampop .tav button:active { transform: scale(.88); }
+  .lampop .tav button.on { box-shadow: 0 0 0 2px #1b1613, 0 0 0 4px #fff; }
+  .lampop .tav.bianchi { justify-content: flex-start; gap: 10px; }
+  .lampop .bulbs:not(:empty) { margin-top: 13px; }
   .lampop .bulbs { display: flex; gap: 8px; flex-wrap: wrap; }
   .lampop .bulb { width: 38px; height: 38px; border-radius: 50%; border: 2px solid rgba(255,255,255,.25);
     background: rgba(255,255,255,.06); color: rgba(255,255,255,.75); cursor: pointer; font: 600 13px/1 inherit; }
-  .lampop .bulb.on { background: var(--bc); border-color: var(--bc); color: #111; box-shadow: 0 0 12px var(--bc); }
+  .lampop .bulb.on { background: var(--bc); border-color: var(--bc); color: var(--bt, #111); box-shadow: 0 0 12px var(--bc); }
   .lampop .bulb.na { opacity: .35; }
   .err { position: absolute; inset: 0; display: grid; place-items: center; color: #ff8a80; padding: 20px; text-align: center; }
   @media (max-width: 600px) {
@@ -305,6 +336,9 @@ class Casa3dCard extends HTMLElement {
     renderer.toneMappingExposure = HQ ? 0.88 : 1.05;
     this._glowK = HQ ? 2.4 : 1; // luci accese più intense: con il bloom brillano davvero
     this._card.prepend(renderer.domElement);
+    const cielo2d = document.createElement('canvas');
+    cielo2d.className = 'meteo';
+    renderer.domElement.after(cielo2d);
     this._renderer = renderer;
 
     const scene = new THREE.Scene();
@@ -435,6 +469,8 @@ class Casa3dCard extends HTMLElement {
     M.floorStone.roughness = 0.7;
     furnitureMaterials(M);
     this._M = M;
+    this._val = new Map(); // valori mostrati delle luci, vedi _anima
+    this._pietra = M.floorStone.roughness;
     this._floorMats = [];
     const tex = this._config.textures;
     if (tex) {
@@ -538,6 +574,9 @@ class Casa3dCard extends HTMLElement {
     // terrazzo: pavimento in pietra, poco più basso, ringhiera in vetro sui lati esterni
     const tp = geo.terrace.poly;
     floor(tp, M.floorStone, -cm(4));
+    // velo di neve sul terrazzo (visibile solo quando nevica)
+    M.neve = std(0xf4f7fb, 0.95, 0, { transparent: true, opacity: 0, depthWrite: false });
+    this._neve = floor(tp, M.neve, -cm(3.2));
     scene.add(box(Math.min(...tp.map((p) => p[0])), Math.min(...tp.map((p) => p[1])),
       Math.max(...tp.map((p) => p[0])), Math.max(...tp.map((p) => p[1])), -cm(25), -cm(7), M.slab, false));
     const tx0 = Math.min(...tp.map((p) => p[0]));
@@ -804,6 +843,8 @@ class Casa3dCard extends HTMLElement {
       if (this._visible) this._dirty = true;
     });
     this._io.observe(this._card);
+    this._meteo = new Meteo(cielo2d, { bounds: geo.bounds, stanze: geo.rooms.map((r) => r.poly), terrazzo: geo.terrace.poly,
+      dentro: inPoly, centro: this._center, raggio: this._radius });
     if (HQ) this._buildComposer();
     this._resize();
     this._resetView(false);
@@ -972,28 +1013,45 @@ class Casa3dCard extends HTMLElement {
       hit.userData.lamp = lamp;
       this._lamps.push(lamp);
     }
-    // pannello del lampadario (si apre toccandolo)
+  }
+
+  // ── pannello delle luci: accendi/spegni, luminosità, tavolozza, lampadine una per una ──
+  _buildLampPanel() {
     const pop = document.createElement('div');
-    pop.className = 'lampop';
+    pop.className = 'lampop luce';
     pop.hidden = true;
     pop.innerHTML = `<div class="top"><span class="tit"></span><button class="all"></button><button class="x" aria-label="Chiudi">×</button></div>
-      <input type="range" min="1" max="100" step="1"><div class="bulbs"></div>`;
+      <div class="lum"><input type="range" min="1" max="100" step="1" aria-label="Luminosità"><span></span></div>
+      <div class="tav colori"></div><div class="tav bianchi"></div><div class="bulbs"></div><button class="det">Dettagli</button>`;
     pop.addEventListener('pointerdown', (e) => e.stopPropagation());
     pop.querySelector('.x').addEventListener('click', () => this._openLamp(null));
-    pop.querySelector('.all').addEventListener('click', () => {
-      const L = this._openL;
-      if (!L) return;
-      const anyOn = L.entities.some((e) => this._hass?.states[e]?.state === 'on');
-      this._hass.callService('light', anyOn ? 'turn_off' : 'turn_on', { entity_id: L.entities });
-    });
-    pop.querySelector('input').addEventListener('change', (e) => {
-      const L = this._openL;
-      if (!L) return;
-      const on = L.entities.filter((x) => this._hass?.states[x]?.state === 'on');
-      this._hass.callService('light', 'turn_on', { entity_id: on.length ? on : L.entities, brightness_pct: +e.target.value });
-    });
+    pop.querySelector('.det').addEventListener('click', () => { const e = this._openL.entities[0]; this._openLamp(null); this._moreInfo(e); });
+    pop.querySelector('.all').addEventListener('click', () => this._openL && this._toggleLamp(this._openL));
+    const range = pop.querySelector('input'), pct = pop.querySelector('.lum span');
+    this._lumUi = (v) => { pop.style.setProperty('--v', `${v}%`); pct.textContent = `${v}%`; };
+    range.addEventListener('input', () => { this._lumDrag = performance.now(); this._lumUi(+range.value); });
+    range.addEventListener('change', () => this._setLamp({ brightness_pct: +range.value }));
+    const tasto = (riga, colore, nome, dati) => {
+      const b = document.createElement('button');
+      b.style.setProperty('--s', colore);
+      b.title = nome;
+      b.setAttribute('aria-label', nome);
+      b.addEventListener('click', () => this._setLamp(dati));
+      pop.querySelector(riga).appendChild(b);
+    };
+    COLORI.forEach((c, i) => tasto('.colori', `rgb(${c})`, NOMI_COLORI[i], { rgb_color: c }));
+    BIANCHI.forEach((k) => tasto('.bianchi', kelvinColor(k).getStyle(), `Bianco ${k} K`, { color_temp_kelvin: k }));
     this._card.appendChild(pop);
     this._pop = pop;
+  }
+
+  // vale per le lampadine accese; se sono tutte spente le accende
+  _setLamp(data) {
+    const L = this._openL, st = this._hass?.states || {};
+    if (!L) return;
+    const ok = L.entities.filter((e) => st[e] && st[e].state !== 'unavailable'), on = ok.filter((e) => st[e].state === 'on');
+    if (!ok.length) return this._toast(`Luce ${L.name}: non raggiungibile. L'interruttore a muro è spento?`);
+    this._hass.callService('light', 'turn_on', { entity_id: on.length ? on : ok, ...data });
   }
 
   // ── oggetti smart: pulsante piccolo + oggetto 3D toccabile ──
@@ -1051,6 +1109,7 @@ class Casa3dCard extends HTMLElement {
       add({ name: c.name || 'Telecamera', icon: 'mdi:cctv', entity: c.entity, camera: true, color: '#64b5f6', pos: new THREE.Vector3(x, cm(y + 14), z) });
     }
     if (this._smart.some((o) => o.tv)) this._buildTv();
+    this._buildLampPanel();
     this._toastEl = document.createElement('div');
     this._toastEl.className = 'toast';
     this._card.appendChild(this._toastEl);
@@ -1063,8 +1122,9 @@ class Casa3dCard extends HTMLElement {
   }
 
   _holdSmart(o) {
-    if (!o.tv) return this._moreInfo(o.entity);
     this._closePanels();
+    if (o.entity.startsWith('light.')) return this._openLamp({ name: o.name, entities: [o.entity], bulbs: [], pos: o.pos });
+    if (!o.tv) return this._moreInfo(o.entity);
     this._openTv(o);
   }
 
@@ -1194,12 +1254,30 @@ class Casa3dCard extends HTMLElement {
     const first = st[on[0]]?.attributes;
     const c = lightColor(first);
     pop.style.setProperty('--c', on.length ? c.getStyle() : '#9e9e9e');
+    pop.style.setProperty('--t', testoSu(c));
     pop.querySelector('.tit').textContent = L.name;
     const all = pop.querySelector('.all');
     all.textContent = on.length ? 'Spegni' : 'Accendi';
     all.classList.toggle('on', !!on.length);
     const range = pop.querySelector('input');
-    if (document.activeElement !== range) range.value = on.length ? Math.round(((first?.brightness ?? 255) / 255) * 100) : 50;
+    pop.classList.toggle('spenta', !on.length);
+    // mentre trascini (e subito dopo) comanda il dito, non lo stato che arriva da Home Assistant
+    if (!range.matches(':active') && !(performance.now() - (this._lumDrag || 0) < 1200)) {
+      range.value = on.length ? Math.max(1, Math.round(((first?.brightness ?? 255) / 255) * 100)) : 50;
+      this._lumUi(+range.value);
+    }
+    const attr = first || st[L.entities[0]]?.attributes || {}, modi = attr.supported_color_modes || [];
+    const conBianchi = modi.includes('color_temp'), conColori = modi.some((m) => ['xy', 'rgb', 'hs', 'rgbw', 'rgbww'].includes(m));
+    const righe = [pop.querySelector('.colori'), pop.querySelector('.bianchi')];
+    righe[0].hidden = !conColori; righe[1].hidden = !conBianchi;
+    righe[0].style.display = conColori ? '' : 'none'; righe[1].style.display = conBianchi ? '' : 'none';
+    const bianco = first?.color_mode === 'color_temp' ? first.color_temp_kelvin : null;
+    const hsl = first && !bianco && Array.isArray(first.rgb_color) ? tinta(first.rgb_color) : null;
+    const vicino = (lista, dist, max) => { let i = -1, m = max; lista.forEach((x, j) => { const d = dist(x); if (d < m) { m = d; i = j; } }); return i; };
+    const iB = bianco ? vicino(BIANCHI, (k) => Math.abs(1e6 / k - 1e6 / bianco), 45) : -1;
+    const iC = hsl && hsl.s > 0.4 ? vicino(COLORI, (c) => { const d = Math.abs(tinta(c).h - hsl.h); return Math.min(d, 1 - d); }, 0.05) : -1;
+    [...righe[0].children].forEach((b, i) => b.classList.toggle('on', i === iC));
+    [...righe[1].children].forEach((b, i) => b.classList.toggle('on', i === iB));
     const box = pop.querySelector('.bulbs');
     box.innerHTML = '';
     for (const b of L.bulbs) {
@@ -1208,29 +1286,89 @@ class Casa3dCard extends HTMLElement {
       el.className = 'bulb' + (s?.state === 'on' ? ' on' : '') + (!s || s.state === 'unavailable' ? ' na' : '');
       el.textContent = b.n;
       el.title = s?.attributes?.friendly_name || b.entity;
-      el.style.setProperty('--bc', lightColor(s?.attributes).getStyle());
+      const bc = lightColor(s?.attributes);
+      el.style.setProperty('--bc', bc.getStyle());
+      el.style.setProperty('--bt', testoSu(bc));
       this._bindPress(el, () => this._hass?.callService('light', 'toggle', { entity_id: b.entity }), () => this._moreInfo(b.entity));
       box.appendChild(el);
     }
   }
 
-  _applyLamps(st) {
-    for (const L of this._lamps) {
-      let sum = 0;
-      let col = null;
-      const lit = L.bulbs.map((b) => {
-        const s = st[b.entity];
-        const on = s?.state === 'on';
-        const k = on ? (s.attributes.brightness ?? 255) / 255 : 0;
-        const c = lightColor(s?.attributes);
-        if (on) { sum += k; col = col || c; }
-        return { color: c, k: on ? this._glowK * (0.22 + 0.55 * k) : 0 };
-      });
-      L.accendi(lit);
-      L.light.color.copy(col || new THREE.Color(0xffd8a8));
-      L.light.intensity = sum ? 0.4 + 1.1 * sum : 0;
+  // ── sfumature: ogni luce (e il meteo) ha un valore mostrato che insegue quello vero in circa mezzo secondo ──
+  // p = quanto è accesa (0..1), k = luminosità, c = colore
+  _anima(key, p, k = 1, c = null) {
+    let a = this._val.get(key);
+    if (!a) { // prima volta: niente animazione
+      a = { p, k, c: c ? c.clone() : new THREE.Color(1, 1, 1), tp: p, tk: k, tc: c ? c.clone() : new THREE.Color(1, 1, 1) };
+      this._val.set(key, a);
+      return;
     }
-    if (this._openL) this._fillLamp();
+    if (p > 0 && a.p < 0.02) { a.k = k; if (c) a.c.copy(c); } // si accende già col colore giusto
+    a.tp = p;
+    if (p > 0) { a.tk = k; if (c) a.tc.copy(c); } // spegnendosi tiene il suo colore
+  }
+
+  _stepLights(dt) {
+    let mosso = false;
+    const e = 1 - Math.exp(-dt * 5.5);
+    for (const a of this._val.values()) {
+      const d = Math.abs(a.tp - a.p) + Math.abs(a.tk - a.k) + Math.abs(a.tc.r - a.c.r) + Math.abs(a.tc.g - a.c.g) + Math.abs(a.tc.b - a.c.b);
+      if (d === 0) continue;
+      mosso = true;
+      if (d < 0.012) { a.p = a.tp; a.k = a.tk; a.c.copy(a.tc); continue; }
+      a.p += (a.tp - a.p) * e;
+      a.k += (a.tk - a.k) * e;
+      a.c.lerp(a.tc, e);
+    }
+    return mosso;
+  }
+
+  _paintLights() {
+    const V = (k) => this._val.get(k), G = this._glowK;
+    for (const r of this._rooms) {
+      const a = V(`stanza:${r.key}`);
+      if (!a) continue;
+      r.light.color.copy(a.c);
+      // se la stanza ha i suoi lampadari, la luce la fanno loro
+      r.light.intensity = this._lamps.some((l) => l.room === r) ? 0 : a.p * (0.55 + 2.4 * a.k);
+      r.mat.emissive.copy(a.c);
+      r.mat.emissiveIntensity = a.p * (0.05 + 0.2 * a.k);
+      for (const { m, k } of r.glows) {
+        m.emissive.copy(a.c);
+        m.emissiveIntensity = G * k * a.p * (0.4 + 0.6 * a.k);
+      }
+      const tv = V(`tv:${r.key}`)?.p ?? 0;
+      for (const m of r.tv) { m.emissive.set(0x4a78c8); m.emissiveIntensity = 0.9 * tv; }
+    }
+    for (const L of this._lamps) {
+      const val = L.bulbs.map((b) => V(b.entity));
+      const firma = val.map((a) => `${a.p.toFixed(3)},${a.k.toFixed(3)},${a.c.getHex()}`).join();
+      if (firma === L.firma) continue; // questo lampadario non è cambiato
+      L.firma = firma;
+      L.accendi(val.map((a) => ({ color: a.c, k: a.p > 0.004 ? G * a.p * (0.22 + 0.55 * a.k) : 0 })));
+      let sum = 0, tot = 0;
+      const col = new THREE.Color(0, 0, 0);
+      for (const a of val) { const q = a.p * a.k; sum += q; tot += a.p; col.r += a.c.r * a.p; col.g += a.c.g * a.p; col.b += a.c.b * a.p; }
+      if (tot > 0) L.light.color.copy(col.multiplyScalar(1 / tot));
+      L.light.intensity = Math.min(1, tot) * 0.4 + 1.1 * sum;
+    }
+    const ice = V('terrazzo');
+    if (ice) {
+      this._M.ice.emissive.copy(ice.c);
+      this._M.ice.emissiveIntensity = G * ice.p * (0.7 + 1.3 * ice.k);
+      this._ice.light.color.copy(ice.c);
+      this._ice.light.intensity = ice.p * (0.3 + 0.9 * ice.k);
+    }
+    // tempo: sole velato, terrazzo bagnato o imbiancato
+    const sole = V('sole')?.p ?? 1, pioggia = V('pioggia')?.p ?? 0, neve = V('neve')?.p ?? 0;
+    this._sun.intensity = this._sunK * sole;
+    this._hemi.intensity = this._hemiK * (0.8 + 0.2 * sole);
+    this._M.floorStone.color.setScalar(1 - 0.42 * Math.min(1, pioggia * 1.6));
+    this._M.floorStone.roughness = this._pietra - (this._pietra - 0.3) * Math.min(1, pioggia * 1.6);
+    this._M.neve.opacity = 0.82 * neve;
+    this._neve.visible = neve > 0.01;
+    this._meteo.pioggia = pioggia;
+    this._meteo.neve = neve;
   }
 
   // ── barra delle scene ──
@@ -1241,7 +1379,11 @@ class Casa3dCard extends HTMLElement {
     bar.className = 'scenes';
     for (const sc of list) {
       const b = document.createElement('button');
-      b.innerHTML = `<ha-icon icon="${sc.icon || 'mdi:palette'}"></ha-icon><span>${sc.name}</span>`;
+      b.innerHTML = '<i class="palla"><ha-icon></ha-icon></i><span></span>';
+      b.querySelector('ha-icon').setAttribute('icon', sc.icon || 'mdi:palette');
+      b.querySelector('span').textContent = sc.name;
+      b.setAttribute('aria-label', sc.name);
+      if (sc.color) { b.classList.add('colore'); b.style.setProperty('--s', sc.color); } else b.querySelector('i').className = '';
       const label = b.querySelector('span');
       let armed = null;
       b.addEventListener('click', () => {
@@ -1323,9 +1465,9 @@ class Casa3dCard extends HTMLElement {
     const alt = s?.attributes?.elevation ?? (s?.state === 'above_horizon' ? 30 : -20);
     const az = s?.attributes?.azimuth ?? 180;
     const [k, col, hk, hcol, ak, acol, env] = cielo(alt);
-    this._sun.intensity = k;
+    this._sunK = k; // il valore finale lo mette _paintLights, col meteo
     this._sun.color.copy(col);
-    this._hemi.intensity = hk;
+    this._hemiK = hk;
     this._hemi.color.copy(hcol);
     this._amb.intensity = ak;
     this._amb.color.copy(acol);
@@ -1353,7 +1495,7 @@ class Casa3dCard extends HTMLElement {
       Object.values(tvs).map((e) => st[e]?.state),
       this._config.robot ? [st[this._config.robot.vacuum]?.state, st[this._config.robot.vacuum]?.attributes?.battery_level,
         st[this._config.robot.map]?.attributes?.vacuum_position, st[this._config.robot.map]?.attributes?.charger_position] : null,
-      this._config.weather ? st[this._config.weather]?.attributes?.temperature : null,
+      this._config.weather ? `${st[this._config.weather]?.attributes?.temperature} ${st[this._config.weather]?.state}` : null,
       (this._config.lamps || []).flatMap((l) => l.entities.map((e) => {
         const s = st[e];
         return [s?.state, s?.attributes.brightness, s?.attributes.rgb_color, s?.attributes.color_temp_kelvin];
@@ -1373,22 +1515,8 @@ class Casa3dCard extends HTMLElement {
       const b = isOn ? (s.attributes.brightness ?? 255) / 255 : 0;
       const c = lightColor(s?.attributes);
       if (isOn) on++;
-      r.light.color.copy(c);
-      // se la stanza ha i suoi lampadari, la luce la fanno loro
-      const hasLamps = this._lamps.some((l) => l.room === r);
-      r.light.intensity = isOn && !hasLamps ? 0.55 + 2.4 * b : 0;
-      r.mat.emissive.copy(c);
-      r.mat.emissiveIntensity = isOn ? 0.05 + 0.2 * b : 0;
-      for (const { m, k } of r.glows) {
-        m.emissive.copy(c);
-        m.emissiveIntensity = isOn ? this._glowK * k * (0.4 + 0.6 * b) : 0;
-      }
-      const tvEnt = tvs[r.key];
-      const tvOn = tvEnt && !['off', 'unavailable', 'unknown', 'standby', undefined].includes(st[tvEnt]?.state);
-      for (const m of r.tv) {
-        m.emissive.set(tvOn ? 0x4a78c8 : 0x000000);
-        m.emissiveIntensity = tvOn ? 0.9 : 0;
-      }
+      this._anima(`stanza:${r.key}`, isOn ? 1 : 0, b, c);
+      this._anima(`tv:${r.key}`, tvs[r.key] && this._isOn(tvs[r.key]) ? 1 : 0);
       const h = this._hs[i];
       h.el.classList.toggle('on', isOn);
       h.el.classList.toggle('na', !s || s.state === 'unavailable');
@@ -1396,15 +1524,20 @@ class Casa3dCard extends HTMLElement {
       h.lab.textContent = isOn ? `${Math.round(b * 100)}%` : s?.state === 'unavailable' ? 'n/d' : 'spenta';
     }
     this._applyRobot(st);
-    this._applyLamps(st);
+    for (const L of this._lamps) for (const { entity } of L.bulbs) {
+      const x = st[entity], acc = x?.state === 'on';
+      this._anima(entity, acc ? 1 : 0, acc ? (x.attributes.brightness ?? 255) / 255 : 0, lightColor(x?.attributes));
+    }
+    if (this._openL) this._fillLamp();
     this._applySmart(st);
     if (this._openT) this._fillTv();
-    const ice = st[this._config.terrace_lights];
-    const iceOn = ice?.state === 'on', ik = iceOn ? (ice.attributes.brightness ?? 255) / 255 : 0, ic = lightColor(ice?.attributes);
-    this._M.ice.emissive.copy(iceOn ? ic : new THREE.Color(0x000000));
-    this._M.ice.emissiveIntensity = iceOn ? this._glowK * (0.7 + 1.3 * ik) : 0;
-    this._ice.light.color.copy(ic);
-    this._ice.light.intensity = iceOn ? 0.3 + 0.9 * ik : 0;
+    const ice = st[this._config.terrace_lights], iceOn = ice?.state === 'on';
+    this._anima('terrazzo', iceOn ? 1 : 0, iceOn ? (ice.attributes.brightness ?? 255) / 255 : 0, lightColor(ice?.attributes));
+    const meteo = (this._config.weather && METEO[st[this._config.weather]?.state]) || {}, effetti = this._config.weather_effects !== false;
+    this._anima('sole', meteo.sole ?? 1);
+    this._anima('pioggia', effetti ? meteo.pioggia ?? 0 : 0);
+    this._anima('neve', effetti ? meteo.neve ?? 0 : 0);
+    this._paintLights();
     if (this._tree && this._config.tree) {
       // interruttore assente in HA: l'albero resta acceso come decorazione
       const ts = st[this._config.tree];
@@ -1414,7 +1547,7 @@ class Casa3dCard extends HTMLElement {
     }
     const temp = this._config.weather ? st[this._config.weather]?.attributes?.temperature : undefined;
     this._sub.textContent = [on === 0 ? 'Tutte le luci spente' : on === 1 ? '1 luce accesa' : `${on} luci accese`,
-      temp !== undefined ? `${String(temp).replace('.', ',')}° fuori` : null].filter(Boolean).join(' · ');
+      temp !== undefined ? `${String(temp).replace('.', ',')}° fuori` : null, meteo.testo].filter(Boolean).join(' · ');
     this._dirty = true;
   }
 
@@ -1584,7 +1717,7 @@ class Casa3dCard extends HTMLElement {
       const y = Math.min(Math.max((-v.y * 0.5 + 0.5) * h - ph - 18, 8), h - ph - 8);
       pop.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
     };
-    if (this._openL) { v.copy(this._openL.group.position).setY(cm(230)).project(this._camera); place(this._pop); }
+    if (this._openL) { (this._openL.pos ? v.copy(this._openL.pos) : v.copy(this._openL.group.position).setY(cm(230))).project(this._camera); place(this._pop); }
     if (this._openT) { v.copy(this._openT.pos).project(this._camera); place(this._tvpop); }
     if (this._rpop && !this._rpop.hidden) { v.copy(this._robot.group.position).setY(cm(40)).project(this._camera); place(this._rpop); }
     const R = this._robot;
@@ -1598,6 +1731,7 @@ class Casa3dCard extends HTMLElement {
     if (!this._ready || this._raf) return;
     this._dirty = true;
     let lastTw = 0;
+    let lastMeteo = 0;
     let last = performance.now();
     const loop = (now) => {
       this._raf = requestAnimationFrame(loop);
@@ -1606,11 +1740,18 @@ class Casa3dCard extends HTMLElement {
       if (this._visible === false || document.hidden) return;
       if (this._anim) this._anim(now);
       if (this._stepRobot(dt)) this._dirty = true;
+      if (this._stepLights(dt)) { this._paintLights(); this._dirty = true; }
       if (this._controls.update() || this._anim) this._dirty = true;
       if (this._twinkle.length && this._treeOn !== false && now - lastTw > 450) {
         lastTw = now;
         for (const t of this._twinkle) t.mat.emissiveIntensity = this._glowK * (0.5 + 0.9 * (0.5 + 0.5 * Math.sin(now / 500 + t.phase * 3)));
         this._dirty = true;
+      }
+      // pioggia e neve: 30 disegni al secondo bastano, e insieme alla telecamera quando si muove
+      if (this._dirty || (this._meteo.attivo && now - lastMeteo > 32)) {
+        lastMeteo = now;
+        this._camera.updateMatrixWorld();
+        this._meteo.disegna(now, this._camera, this._card.clientWidth, this._card.clientHeight);
       }
       if (!this._dirty) return;
       this._dirty = false;

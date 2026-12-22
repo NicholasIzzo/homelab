@@ -1,0 +1,63 @@
+# Package "meteo": una frase pronta con il consiglio del giorno, mostrata nella barra laterale.
+# Usa le previsioni ora per ora di met.no (weather.forecast_casa): niente AI, niente servizi nuovi.
+# È una previsione, non un sensore: "piove" vuol dire che è previsto adesso.
+# Deploy: ../deploy-dashboard.sh, poi riavvio di HA (la prima volta) o Ricarica entità template.
+
+template:
+  - triggers:
+      - trigger: time_pattern
+        minutes: /10
+      - trigger: state
+        entity_id: weather.forecast_casa
+      - trigger: homeassistant
+        event: start
+      - trigger: event
+        event_type: event_template_reloaded
+    actions:
+      - action: weather.get_forecasts
+        target: {entity_id: weather.forecast_casa}
+        data: {type: hourly}
+        response_variable: previsioni
+    sensor:
+      - name: Consiglio meteo
+        unique_id: consiglio_meteo
+        icon: mdi:tshirt-crew-outline
+        state: >-
+          {%- set ore = (previsioni['weather.forecast_casa'].forecast | default([], true))[:12] -%}
+          {%- set adesso = states('weather.forecast_casa') -%}
+          {%- set t = state_attr('weather.forecast_casa', 'temperature') -%}
+          {%- set vento = state_attr('weather.forecast_casa', 'wind_speed') | float(0) -%}
+          {%- if t is none -%}
+            unknown
+          {%- else -%}
+          {%- set bagnato = ['rainy', 'pouring', 'lightning-rainy', 'hail'] -%}
+          {%- set neve = ['snowy', 'snowy-rainy'] -%}
+          {%- set ns = namespace(pioggia=none, neve=none, min=t | float) -%}
+          {%- for o in ore -%}
+            {%- set q = as_local(as_datetime(o.datetime)) -%}
+            {%- if q > now() -%}
+              {%- if ns.pioggia is none and o.condition in bagnato and o.precipitation | float(0) >= 0.2 -%}{%- set ns.pioggia = q -%}{%- endif -%}
+              {%- if ns.neve is none and o.condition in neve -%}{%- set ns.neve = q -%}{%- endif -%}
+              {%- if loop.index <= 8 -%}{%- set ns.min = [ns.min, o.temperature | float(99)] | min -%}{%- endif -%}
+            {%- endif -%}
+          {%- endfor -%}
+          {%- macro alle(q) -%}{{ "dopo mezzanotte" if q.hour == 0 else "verso l'una" if q.hour in (1, 13) else "verso le " ~ q.hour }}{%- endmacro -%}
+          {%- set gradi = t | round(0) | int -%}
+          Fuori {{ "siamo a " ~ gradi ~ (" grado" if gradi == -1 else " gradi") if gradi < 1 else "c'è un grado" if gradi == 1 else "ci sono " ~ gradi ~ " gradi" }}
+          {%- if adesso in neve %} e nevica: scarpe pesanti.
+          {%- elif adesso in bagnato %} e piove: prendi l'ombrello.
+          {%- elif ns.neve is not none %}, neve in arrivo {{ alle(ns.neve) }}.
+          {%- elif ns.pioggia is not none %}, pioggia {{ alle(ns.pioggia) }}: porta l'ombrello.
+          {%- elif adesso == 'fog' %} e c'è nebbia: piano se guidi.
+          {%- elif ore | length > 0 %} e non è prevista pioggia.
+          {%- else %}.
+          {%- endif %}
+          {%- if vento >= 40 %} Vento forte: occhio alle cose sul terrazzo.
+          {%- elif ns.min < 4 %} Cappotto, sciarpa e guanti.
+          {%- elif ns.min < 11 %} Meglio il cappotto.
+          {%- elif ns.min < 17 %} Basta una giacca.
+          {%- elif ns.min < 23 %} Una felpa leggera va bene.
+          {%- elif t | float >= 30 %} Fa caldo: bevi e abbassa le tapparelle.
+          {%- else %} Si sta in maglietta.
+          {%- endif -%}
+          {%- endif -%}
