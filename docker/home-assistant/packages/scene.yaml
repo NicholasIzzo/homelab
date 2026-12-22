@@ -1,0 +1,17 @@
+# Package "scene": scene in più per la barra della casa 3D (le altre sono in jarvis.yaml).
+# Deploy: ../deploy-dashboard.sh (poi Strumenti per sviluppatori → YAML → Ricarica script).
+
+script:
+  scena_cena:
+    alias: Scena · Cena
+    icon: mdi:silverware-fork-knife
+    description: >-
+      Luce calda e morbida in soggiorno, dove c'è il tavolo. Il soggiorno ha un solo lampadario
+      (6 lampadine Hue), quindi la scena è sull'intera stanza; le altre stanze non le tocca.
+    sequence:
+      - action: light.turn_on
+        target: {entity_id: light.soggiorno_soggiorno}
+        data:
+          color_temp_kelvin: 2400
+          brightness_pct: 45
+          transition: 2

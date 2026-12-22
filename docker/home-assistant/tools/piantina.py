@@ -41,6 +41,16 @@ def view(px, py):
 
 MM_PER_UNIT = 16.4  # lungo l'asse orizzontale della piantina
 
+
+def robot_affine():
+    # ricavata da mm2px + view (sono lineari): per la card 3D, che mostra il robot dal vivo
+    o = view(*mm2px(0, 0))
+    ex = view(*mm2px(1000, 0))
+    ey = view(*mm2px(0, 1000))
+    r = lambda v: round(v, 6)
+    return dict(x=[r((ex[0] - o[0]) / 1000), r((ey[0] - o[0]) / 1000), r(o[0])],
+                z=[r((ex[1] - o[1]) / 1000), r((ey[1] - o[1]) / 1000), r(o[1])])
+
 # ── stanze (poligoni in px della mappa) ───────────────────────────────────────
 ROOMS = {
     # camera e soggiorno: il robot ci aveva incluso il terrazzo; tagliati sulla colonna R della griglia
@@ -437,6 +447,8 @@ def main():
         holes=[[round(v, 1) for v in h_] for h_ in holes],
         leaves=[[round(v, 1) for v in l_] for l_ in leaves],
         furniture=REC,
+        # mm del robot (vacuum_position / charger_position) -> piantina: X = a*x + b*y + c, Z = d*x + e*y + f
+        robot=robot_affine(),
     )
     JSON_OUT.write_text(json.dumps(geo, ensure_ascii=False, separators=(",", ":")), encoding="utf-8", newline="\n")
 

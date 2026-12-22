@@ -511,6 +511,15 @@ views:
         weather: weather.forecast_casa
         tv:
           soggiorno: media_player.lg_webos_tv_oled55a26la_2
+        robot:
+          vacuum: vacuum.cristofferson
+          map: camera.cristofferson_map
+        scenes:
+          - {name: Buongiorno, icon: mdi:weather-sunny, entity: script.jarvis_buongiorno}
+          - {name: Cena, icon: mdi:silverware-fork-knife, entity: script.scena_cena}
+          - {name: Film, icon: mdi:movie-open, entity: script.jarvis_serata_film}
+          - {name: Notte, icon: mdi:weather-night, entity: script.jarvis_buonanotte}
+          - {name: Esco, icon: mdi:exit-run, entity: script.jarvis_esco, confirm: true}
 
       - type: vertical-stack
         view_layout:

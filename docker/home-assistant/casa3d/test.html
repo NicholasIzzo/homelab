@@ -27,15 +27,31 @@
       'light.corridoio_corridoio': { state: 'off', attributes: {} },
       'light.bagno_bagno': { state: 'off', attributes: {} },
       'light.ingresso_ingresso': { state: 'on', attributes: { brightness: 255, color_temp_kelvin: 4000 } },
+      // robot finto: base in ingresso (coordinate vere del Dreame, mm)
+      'vacuum.cristofferson': { state: 'docked', attributes: { battery_level: 100 } },
+      'camera.cristofferson_map': { state: 'idle', attributes: { vacuum_position: { x: 13, y: 458, a: 270 }, charger_position: { x: 13, y: 458, a: 270 } } },
     };
+    // giro di pulizia finto: ingresso -> soggiorno -> ritorno (mm del robot)
+    const giro = [[13, 458], [600, 200], [1500, 900], [1500, 2500], [600, 4200], [-400, 6000], [1200, 7600], [-600, 8600],
+                  [-600, 4000], [700, 1200], [13, 458]];
     const card = document.getElementById('card');
     const push = () => (card.hass = { states: structuredClone(states), callService: (d, s, data) => {
+      console.log('servizio', d, s, data.entity_id);
       const e = states[data.entity_id];
+      if (!e || !data.entity_id.startsWith('light.')) return;
       e.state = e.state === 'on' ? 'off' : 'on';
       if (e.state === 'on' && !e.attributes.brightness) e.attributes = { brightness: 230, rgb_color: [255, 200, 140] };
       push();
     } });
-    card.setConfig({ height: '80vh', geometry: '../www/casa3d.json', textures: '../privato/www/', weather: 'weather.forecast_casa', tv: { soggiorno: 'media_player.tv' } });
+    card.setConfig({ height: '80vh', geometry: '../www/casa3d.json', textures: '../privato/www/', weather: 'weather.forecast_casa', tv: { soggiorno: 'media_player.tv' },
+      robot: { vacuum: 'vacuum.cristofferson', map: 'camera.cristofferson_map' },
+      scenes: [
+        { name: 'Buongiorno', icon: 'mdi:weather-sunny', entity: 'script.jarvis_buongiorno' },
+        { name: 'Cena', icon: 'mdi:silverware-fork-knife', entity: 'script.scena_cena' },
+        { name: 'Film', icon: 'mdi:movie-open', entity: 'script.jarvis_serata_film' },
+        { name: 'Notte', icon: 'mdi:weather-night', entity: 'script.jarvis_buonanotte' },
+        { name: 'Esco', icon: 'mdi:exit-run', entity: 'script.jarvis_esco', confirm: true },
+      ] });
     push();
     card.addEventListener('hass-more-info', (e) => console.log('more-info', e.detail.entityId));
     const bar = document.getElementById('bar');
@@ -45,6 +61,26 @@
       b.onclick = () => card.hass.callService('light', 'toggle', { entity_id: e });
       bar.appendChild(b);
     }
+    // pulsante: fa partire il robot finto lungo il giro (un punto ogni 2 s, come gli aggiornamenti veri)
+    const rb = document.createElement('button');
+    rb.textContent = 'robot: pulisci';
+    rb.onclick = () => {
+      let i = 0;
+      const v = states['vacuum.cristofferson'];
+      v.state = 'cleaning';
+      const t = setInterval(() => {
+        const [x, y] = giro[i];
+        const [nx, ny] = giro[Math.min(i + 1, giro.length - 1)];
+        const a = Math.round(Math.atan2(ny - y, nx - x) * 180 / Math.PI);
+        states['camera.cristofferson_map'].attributes.vacuum_position = { x, y, a };
+        v.state = i >= giro.length - 3 ? 'returning' : 'cleaning';
+        v.attributes.battery_level = 100 - i * 3;
+        if (++i >= giro.length) { clearInterval(t); v.state = 'docked'; states['camera.cristofferson_map'].attributes.vacuum_position = { x: 13, y: 458, a: 270 }; }
+        push();
+      }, 2000);
+      push();
+    };
+    bar.appendChild(rb);
   </script>
 </body>
 </html>

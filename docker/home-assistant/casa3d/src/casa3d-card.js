@@ -12,13 +12,19 @@
 //   textures: /local/casa3d/           # opzionale: pavimento.jpg / terrazzo.jpg (dalle foto); false = solo generate
 //   weather: weather.forecast_casa     # opzionale, temperatura nell'intestazione
 //   tv: { soggiorno: media_player.xxx } # opzionale, schermo acceso quando la TV è accesa
+//   robot:                             # opzionale: il robot aspirapolvere dal vivo, nella posizione vera
+//     vacuum: vacuum.xxx
+//     map: camera.xxx_map              # attributi vacuum_position / charger_position (mm), integrazione Dreame
+//   scenes:                            # opzionale: barra delle scene in basso
+//     - { name: Cena, icon: mdi:silverware-fork-knife, entity: script.scena_cena }
+//     - { name: Esco, icon: mdi:exit-run, entity: script.jarvis_esco, confirm: true }
 //
 // Build: cd casa3d && npm ci && npm run build  ->  www/casa3d-card.js
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 let MMU = 16.4; // mm per unità
 const cm = (v) => (v * 10) / MMU;
 
@@ -193,8 +199,27 @@ const CSS = `
     background: rgba(16,20,22,.62); color: #fff; backdrop-filter: blur(6px);
   }
   .hs .lab span { opacity: .65; margin-left: 4px; }
+  .scenes {
+    position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 4px;
+    padding: 5px; border-radius: 24px; background: rgba(18,22,24,.62); backdrop-filter: blur(10px);
+    max-width: calc(100% - 28px); overflow-x: auto; scrollbar-width: none;
+  }
+  .scenes button {
+    display: flex; align-items: center; gap: 7px; height: 40px; padding: 0 15px; border: none; border-radius: 20px;
+    background: transparent; color: rgba(255,255,255,.85); font: 500 14px/1 var(--paper-font-body1_-_font-family, inherit);
+    cursor: pointer; white-space: nowrap; transition: background .25s, color .25s; -webkit-tap-highlight-color: transparent;
+  }
+  .scenes button:hover { background: rgba(255,255,255,.08); }
+  .scenes button.armed { background: rgba(255,167,38,.38); color: #fff; }
+  .scenes button.done { background: rgba(79,195,247,.38); color: #fff; }
+  .scenes ha-icon { --mdc-icon-size: 20px; }
+  .hs.robot .dot { width: 36px; height: 36px; border-color: rgba(255,255,255,.4); box-shadow: none; }
+  .hs.robot.attivo .dot { border-color: var(--c); box-shadow: 0 0 16px 2px color-mix(in srgb, var(--c) 60%, transparent); }
   .err { position: absolute; inset: 0; display: grid; place-items: center; color: #ff8a80; padding: 20px; text-align: center; }
-  @media (max-width: 600px) { .hs .lab { display: none; } .hs .dot { width: 38px; height: 38px; } }
+  @media (max-width: 600px) {
+    .hs .lab { display: none; } .hs .dot { width: 38px; height: 38px; }
+    .scenes button span { display: none; } .scenes button { padding: 0 12px; }
+  }
 `;
 
 // ───────────────────────── card ─────────────────────────
@@ -244,6 +269,7 @@ class Casa3dCard extends HTMLElement {
     this._card.style.setProperty('--casa3d-h', this._config.height);
     this._sub = root.querySelector('.hud .s');
     root.querySelector('.reset').addEventListener('click', () => this._resetView(true));
+    this._buildScenes();
 
     let geo;
     try {
@@ -354,6 +380,7 @@ class Casa3dCard extends HTMLElement {
       deskTop: std(0xdcd6cb, 0.6),       // piano scrivania effetto legno sbiancato
       deskLeg: std(0xf1f0ed, 0.45),
       hemnes: std(0x8d979e, 0.6),        // scarpiera grigia con pomelli
+      bathGrey: std(0x9a9c9e, 0.55),     // mobile bagno grigio
       rebecca: std(0x9b9790, 0.85),      // libreria grigio cemento
       green: std(0x24603a, 0.85),
       trunk: std(0x5a3a22, 0.9),
@@ -536,6 +563,8 @@ class Casa3dCard extends HTMLElement {
       scene.add(g);
     }
 
+    this._buildRobot();
+
     // hotspot HTML
     this._hs = this._rooms.map((r) => {
       const el = document.createElement('div');
@@ -552,11 +581,13 @@ class Casa3dCard extends HTMLElement {
       const rect = renderer.domElement.getBoundingClientRect();
       const ndc = new THREE.Vector2(((ev.clientX - rect.left) / rect.width) * 2 - 1, -((ev.clientY - rect.top) / rect.height) * 2 + 1);
       ray.setFromCamera(ndc, camera);
+      if (this._robot?.group.visible && ray.intersectObject(this._robot.group, true).length) return 'robot';
       const hit = ray.intersectObjects(this._floors, false)[0];
       return hit?.object.userData.room;
     };
-    this._bindPress(renderer.domElement, (ev) => { const r = pick(ev); if (r) this._toggle(r); },
-      (ev) => { const r = pick(ev); if (r) this._moreInfo(r.entity); });
+    const robotInfo = () => this._moreInfo(this._config.robot.vacuum);
+    this._bindPress(renderer.domElement, (ev) => { const r = pick(ev); if (r === 'robot') robotInfo(); else if (r) this._toggle(r); },
+      (ev) => { const r = pick(ev); if (r === 'robot') robotInfo(); else if (r) this._moreInfo(r.entity); });
 
     // dimensioni
     this._ro = new ResizeObserver(() => this._resize());
@@ -676,7 +707,7 @@ class Casa3dCard extends HTMLElement {
         g.add(cyl(cx, z0 + 4, 3, 3, cm(195), cm(197), M.metal));
         break;
       case 'lavabo':
-        B(x0, z0, x1, z1, 0, cm(78), M.woodLight);
+        B(x0, z0, x1, z1, 0, cm(78), M.bathGrey); // mobile bagno grigio
         B(x0 - 0.5, z0 - 0.5, x1 + 0.5, z1 + 0.5, cm(78), cm(84), M.ceramic);
         g.add(cyl(cx, cz, w * 0.22, w * 0.22, cm(84), cm(84.6), std(0xd5dde2, 0.2)));
         B(x0 + w * 0.15, z0 - 1, x1 - w * 0.15, z0 + 0.4, cm(110), cm(175), M.mirror);
@@ -810,15 +841,16 @@ class Casa3dCard extends HTMLElement {
         break;
       }
       case 'armadio': {
+        // armadio dei vestiti bianco
         const along = d >= w;
         if (along) {
-          B(x0, z0, x1, cz - 0.3, 0, cm(225), M.woodLight);
-          B(x0, cz + 0.3, x1, z1, 0, cm(225), M.woodLight);
+          B(x0, z0, x1, cz - 0.3, 0, cm(225), M.white);
+          B(x0, cz + 0.3, x1, z1, 0, cm(225), M.white);
           B(x1, cz - 4, x1 + 0.7, cz - 2.5, cm(95), cm(140), M.metal);
           B(x1, cz + 2.5, x1 + 0.7, cz + 4, cm(95), cm(140), M.metal);
         } else {
-          B(x0, z0, cx - 0.3, z1, 0, cm(225), M.woodLight);
-          B(cx + 0.3, z0, x1, z1, 0, cm(225), M.woodLight);
+          B(x0, z0, cx - 0.3, z1, 0, cm(225), M.white);
+          B(cx + 0.3, z0, x1, z1, 0, cm(225), M.white);
         }
         break;
       }
@@ -969,6 +1001,143 @@ class Casa3dCard extends HTMLElement {
     return g;
   }
 
+  // ── robot aspirapolvere dal vivo ──
+  _buildRobot() {
+    const cfg = this._config.robot;
+    const tf = this._geo.robot;
+    if (!cfg?.vacuum || !cfg?.map || !tf) return;
+    const M = this._M;
+    const r = cm(17.5);
+    const group = new THREE.Group();
+    const body = std(0xf3f3f1, 0.35);
+    const dark = std(0x1d2024, 0.4);
+    const led = std(0x111111, 0.5, 0, { emissive: new THREE.Color(0x66bb6a), emissiveIntensity: 0.8 });
+    group.add(cyl(0, 0, r, r, cm(1.2), cm(8.5), body, 40));
+    group.add(cyl(0, 0, r * 1.01, r * 1.01, cm(3), cm(5.5), dark, 40)); // paraurti
+    group.add(cyl(0, 0, r * 0.97, r * 0.97, cm(8.5), cm(9), dark, 40));
+    group.add(cyl(0, r * 0.25, r * 0.3, r * 0.3, cm(9), cm(11.5), dark, 24)); // torretta laser
+    const ring = cyl(0, r * 0.25, r * 0.31, r * 0.31, cm(10.2), cm(10.6), led, 24);
+    group.add(ring);
+    const nose = cyl(0, r * 0.82, r * 0.08, r * 0.08, cm(9), cm(9.3), led, 10); // indica la direzione
+    group.add(nose);
+    group.visible = false;
+    this._scene.add(group);
+    // base di ricarica: dietro al robot quando è in carica (verso il muro)
+    const dock = new THREE.Group();
+    dock.add(box(-cm(17), -cm(9), cm(17), cm(9), 0, cm(42), body));
+    dock.add(box(-cm(15), cm(9), cm(15), cm(15), 0, cm(1.5), dark, false));
+    dock.add(box(-cm(5), -cm(9.3), cm(5), -cm(9), cm(30), cm(32), led, false));
+    dock.visible = false;
+    this._scene.add(dock);
+    const map = (p) => [tf.x[0] * p.x + tf.x[1] * p.y + tf.x[2], tf.z[0] * p.x + tf.z[1] * p.y + tf.z[2]];
+    const heading = (a) => {
+      const t = (a * Math.PI) / 180;
+      return Math.atan2(tf.x[0] * Math.cos(t) + tf.x[1] * Math.sin(t), tf.z[0] * Math.cos(t) + tf.z[1] * Math.sin(t));
+    };
+    const el = document.createElement('div');
+    el.className = 'hs robot';
+    el.innerHTML = `<div class="dot"><ha-icon icon="mdi:robot-vacuum"></ha-icon></div><div class="lab"></div>`;
+    el.style.display = 'none';
+    this._card.appendChild(el);
+    this._bindPress(el.querySelector('.dot'), () => this._moreInfo(cfg.vacuum), () => this._moreInfo(cfg.vacuum));
+    this._robot = { group, dock, led, r, map, heading, el, lab: el.querySelector('.lab'), target: null, angle: 0, placed: false };
+  }
+
+  _applyRobot(st) {
+    const R = this._robot;
+    if (!R) return;
+    const cfg = this._config.robot;
+    const attrs = st[cfg.map]?.attributes || {};
+    const vac = st[cfg.vacuum];
+    const pos = attrs.vacuum_position;
+    const ch = attrs.charger_position;
+    if (ch && Number.isFinite(ch.x)) {
+      const [cx, cz] = R.map(ch);
+      const a = R.heading(ch.a ?? 0);
+      const back = R.r + cm(6);
+      R.dock.position.set(cx - Math.sin(a) * back, 0, cz - Math.cos(a) * back);
+      R.dock.rotation.y = a;
+      R.dock.visible = true;
+    }
+    if (pos && Number.isFinite(pos.x)) {
+      const [x, z] = R.map(pos);
+      R.target = { x, z, a: R.heading(pos.a ?? 0) };
+      if (!R.placed) {
+        R.group.position.set(x, 0, z);
+        R.group.rotation.y = R.target.a;
+        R.placed = true;
+      }
+      R.group.visible = true;
+    } else R.group.visible = false;
+    const state = vac?.state;
+    const nomi = { cleaning: 'Pulisce', returning: 'Torna alla base', paused: 'In pausa', error: 'Errore', idle: 'Fermo', docked: 'In base' };
+    const colori = { cleaning: 0x29b6f6, returning: 0xffb300, error: 0xff3d00, paused: 0xffffff, idle: 0xffffff, docked: 0x66bb6a };
+    const col = new THREE.Color(colori[state] ?? 0x888888);
+    R.led.emissive.copy(col);
+    R.led.emissiveIntensity = state === 'docked' ? 0.6 : 1.4;
+    const fuori = R.group.visible && state && state !== 'docked' && state !== 'unavailable';
+    R.el.style.display = fuori ? '' : 'none';
+    R.el.classList.toggle('attivo', fuori);
+    R.el.style.setProperty('--c', col.getStyle());
+    const batt = vac?.attributes?.battery_level;
+    R.lab.textContent = [nomi[state] || state, batt != null ? `${batt}%` : null].filter(Boolean).join(' · ');
+  }
+
+  _stepRobot(dt) {
+    // insegue la posizione vera senza scatti (gli aggiornamenti arrivano ogni pochi secondi)
+    const R = this._robot;
+    if (!R?.target || !R.group.visible) return false;
+    const g = R.group;
+    const k = 1 - Math.exp(-dt * 2.5);
+    const dx = R.target.x - g.position.x;
+    const dz = R.target.z - g.position.z;
+    let da = R.target.a - g.rotation.y;
+    da = Math.atan2(Math.sin(da), Math.cos(da));
+    if (Math.abs(dx) + Math.abs(dz) < 0.05 && Math.abs(da) < 0.005) return false;
+    g.position.x += dx * k;
+    g.position.z += dz * k;
+    g.rotation.y += da * Math.min(1, k * 1.6);
+    return true;
+  }
+
+  // ── barra delle scene ──
+  _buildScenes() {
+    const list = this._config.scenes || [];
+    if (!list.length) return;
+    const bar = document.createElement('div');
+    bar.className = 'scenes';
+    for (const sc of list) {
+      const b = document.createElement('button');
+      b.innerHTML = `<ha-icon icon="${sc.icon || 'mdi:palette'}"></ha-icon><span>${sc.name}</span>`;
+      const label = b.querySelector('span');
+      let armed = null;
+      b.addEventListener('click', () => {
+        if (sc.confirm && !armed) {
+          b.classList.add('armed');
+          label.textContent = 'Confermi?';
+          armed = setTimeout(() => { armed = null; b.classList.remove('armed'); label.textContent = sc.name; }, 3000);
+          return;
+        }
+        clearTimeout(armed);
+        armed = null;
+        b.classList.remove('armed');
+        label.textContent = sc.name;
+        this._runScene(sc.entity);
+        b.classList.add('done');
+        setTimeout(() => b.classList.remove('done'), 1200);
+      });
+      bar.appendChild(b);
+    }
+    this._card.appendChild(bar);
+  }
+
+  _runScene(entity) {
+    if (!this._hass || !entity) return;
+    const domain = entity.split('.')[0];
+    const [d, s] = domain === 'script' ? ['script', 'turn_on'] : domain === 'scene' ? ['scene', 'turn_on'] : ['homeassistant', 'turn_on'];
+    this._hass.callService(d, s, { entity_id: entity });
+  }
+
   _tubChair(g, x, z, ang) {
     // sedia a pozzetto: seduta tonda, schienale avvolgente, gambe sottili nere
     const M = this._M;
@@ -1036,6 +1205,8 @@ class Casa3dCard extends HTMLElement {
         return [s?.state, s?.attributes.brightness, s?.attributes.rgb_color, s?.attributes.color_temp_kelvin];
       }),
       Object.values(tvs).map((e) => st[e]?.state),
+      this._config.robot ? [st[this._config.robot.vacuum]?.state, st[this._config.robot.vacuum]?.attributes?.battery_level,
+        st[this._config.robot.map]?.attributes?.vacuum_position, st[this._config.robot.map]?.attributes?.charger_position] : null,
       this._config.weather ? st[this._config.weather]?.attributes?.temperature : null,
     ]);
     if (sig === this._sig) return;
@@ -1075,6 +1246,7 @@ class Casa3dCard extends HTMLElement {
       h.el.style.setProperty('--c', c.getStyle());
       h.lab.textContent = isOn ? `${Math.round(b * 100)}%` : s?.state === 'unavailable' ? 'n/d' : '';
     }
+    this._applyRobot(st);
     const temp = this._config.weather ? st[this._config.weather]?.attributes?.temperature : undefined;
     this._sub.textContent = [on === 0 ? 'Tutte le luci spente' : on === 1 ? '1 luce accesa' : `${on} luci accese`,
       temp !== undefined ? `${String(temp).replace('.', ',')}° fuori` : null].filter(Boolean).join(' · ');
@@ -1089,6 +1261,7 @@ class Casa3dCard extends HTMLElement {
     for (const x of [vx, vx + vw]) for (const z of [vy, vy + vh]) for (const y of [0, cm(120)]) corners.push(new THREE.Vector3(x, y, z));
     const cam = this._camera.clone();
     const v = new THREE.Vector3();
+    const bottom = this._config.scenes?.length ? -0.8 : -0.94; // la barra delle scene copre il fondo
     const fits = (dist) => {
       cam.position.copy(dir).multiplyScalar(dist).add(this._center);
       cam.lookAt(this._center);
@@ -1096,7 +1269,7 @@ class Casa3dCard extends HTMLElement {
       cam.updateProjectionMatrix();
       return corners.every((c) => {
         v.copy(c).project(cam);
-        return Math.abs(v.x) <= 0.94 && Math.abs(v.y) <= 0.94 && v.z < 1;
+        return Math.abs(v.x) <= 0.94 && v.y <= 0.94 && v.y >= bottom && v.z < 1;
       });
     };
     let lo = this._radius * 0.3;
@@ -1182,16 +1355,25 @@ class Casa3dCard extends HTMLElement {
       hs.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -22px)`;
       hs.el.style.display = v.z < 1 ? '' : 'none';
     }
+    const R = this._robot;
+    if (R && R.el.style.display !== 'none') {
+      v.copy(R.group.position).setY(cm(40)).project(this._camera);
+      R.el.style.transform = `translate(${((v.x * 0.5 + 0.5) * w).toFixed(1)}px, ${((-v.y * 0.5 + 0.5) * h).toFixed(1)}px) translate(-50%, -36px)`;
+    }
   }
 
   _start() {
     if (!this._ready || this._raf) return;
     this._dirty = true;
     let lastTw = 0;
+    let last = performance.now();
     const loop = (now) => {
       this._raf = requestAnimationFrame(loop);
+      const dt = Math.min(0.1, (now - last) / 1000);
+      last = now;
       if (this._visible === false || document.hidden) return;
       if (this._anim) this._anim(now);
+      if (this._stepRobot(dt)) this._dirty = true;
       if (this._controls.update() || this._anim) this._dirty = true;
       if (this._twinkle.length && now - lastTw > 450) {
         lastTw = now;
