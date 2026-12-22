@@ -1,3 +1,6 @@
+# Nome diverso da "homeassistant": è quello dell'app dell'App Center di UGREEN, che il 22/12/2026,
+# reinstallandosi, ha rimosso questo contenitore perché il progetto si chiamava allo stesso modo.
+name: homeassistant-casa
 services:
   homeassistant:
     image: ghcr.io/home-assistant/home-assistant:2026.12.2
